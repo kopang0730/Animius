@@ -16,7 +16,7 @@ import java.io.IOException
 class NyafunSourceTest {
 
     // 将HTML保存到本地文件
-    val relativePath = "./src/test/java/com/sakura/anime/parse/nyafun/" // 保存路径
+    val relativePath = "./src/test/java/com/lanlinju/animius/parse/nyafun/" // 保存路径
     val homeHtml = relativePath + "home.html"
     val playerHtml = relativePath + "player.html"
     val detailHtml = relativePath + "detail.html"

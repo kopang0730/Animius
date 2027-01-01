@@ -14,7 +14,7 @@ class CycanimeSourceTest {
     val homeUrl = "https://www.cyc-anime.net/"
     val detailUrl = "https://www.cyc-anime.net/bangumi/3803.html"
 
-    val relativePath = "./src/test/java/com/sakura/anime/parse/cycanime/html/" // 保存路径
+    val relativePath = "./src/test/java/com/lanlinju/animius/parse/cycanime/html/" // 保存路径
     val homeHtml = relativePath + "home.html"
     val detailHtml = relativePath + "detail.html"
     val playerHtml = relativePath + "player.html"

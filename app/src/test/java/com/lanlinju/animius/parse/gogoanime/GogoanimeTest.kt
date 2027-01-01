@@ -14,7 +14,7 @@ import java.time.LocalDate
 import kotlin.system.measureTimeMillis
 
 class GogoanimeTest {
-    val relativePath = "./src/test/java/com/sakura/anime/parse/gogoanime/html/" // 保存路径
+    val relativePath = "./src/test/java/com/lanlinju/animius/parse/gogoanime/html/" // 保存路径
     val homeHtml = relativePath + "home.html"
     val weekHtml = relativePath + "week.html"
     val detailHtml = relativePath + "detail.html"

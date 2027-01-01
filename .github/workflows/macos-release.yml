@@ -12,12 +12,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: animius-release-${{ github.event_name }}-${{ github.ref_name }}
+  group: animius-release-${{ github.event_name }}
   cancel-in-progress: false
 jobs:
-  build:
-    runs-on: macos-26
-    timeout-minutes: 25
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.value }}
     steps:
@@ -44,10 +44,19 @@ jobs:
             python3 macos/Scripts/check-version.py "$version" "$RUNNER_TEMP/published"
           fi
           echo "value=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       - name: Test, package and exercise upgrade and rollback
         working-directory: macos
         env:
-          VERSION: ${{ steps.version.outputs.value }}
+          VERSION: ${{ needs.version.outputs.version }}
           ANIMIUS_STAGE_ONLY: '1'
         run: |
           set -euo pipefail
@@ -55,66 +64,63 @@ jobs:
           swift --version
           swift run -c release AnimiusCheck
           Scripts/release.sh "$VERSION"
+          ditto -x -k "dist/$VERSION/Animius-$VERSION-arm64.zip" "$RUNNER_TEMP/verify"
+          codesign --verify --deep --strict "$RUNNER_TEMP/verify/Animius.app"
+          diff -qr "dist/$VERSION/Animius.app" "$RUNNER_TEMP/verify/Animius.app"
           swift run -c release AnimiusCheck --prepare-update-test "dist/$VERSION/Animius.app" "$RUNNER_TEMP/upgrade"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: mac
           path: |
-            macos/dist/${{ steps.version.outputs.value }}/*.dmg
-            macos/dist/${{ steps.version.outputs.value }}/*.zip
+            macos/dist/${{ needs.version.outputs.version }}/*.dmg
+            macos/dist/${{ needs.version.outputs.version }}/*.zip
           if-no-files-found: error
           retention-days: 3
           overwrite: true
 
   sign:
-    needs: build
+    needs: [version, build]
     if: github.event_name == 'push'
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     environment: macos-release
     timeout-minutes: 10
     env:
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
       UPDATE_KEY: 5kKjkMDXflngqCkxA1oKDSAvS6ctUXxjn63msGv22Ow=
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: mac
           path: dist
-      - name: Check application identity and pinned Sparkle
+      - name: Check embedded version, identifier and trusted update key
         run: |
-          set -euo pipefail
-          base="dist/Animius-$VERSION-arm64"
-          hdiutil verify -quiet "$base.dmg"
-          ditto -x -k "$base.zip" verify
-          app=verify/Animius.app
-          codesign --verify --deep --strict "$app"
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.kopang0730.Animius
-          test "$(plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist")" = "$UPDATE_KEY"
-          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
-          curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' https://github.com/sparkle-project/Sparkle/releases/download/2.11.2/Sparkle-for-Swift-Package-Manager.zip -o tools.zip
-          echo '0510ce38ba0f7404ea1898c90eb6126990f995fca74e6d0e6145651e5896fa68  tools.zip' | shasum -a 256 -c -
-          ditto -x -k tools.zip tools
-      - name: Sign update
+          python3 - <<'PY'
+          import os, plistlib, zipfile
+          version = os.environ['VERSION']
+          with zipfile.ZipFile(f'dist/Animius-{version}-arm64.zip') as f:
+              app = plistlib.loads(f.read('Animius.app/Contents/Info.plist'))
+          assert app['CFBundleIdentifier'] == 'com.kopang0730.Animius'
+          assert app['CFBundleShortVersionString'] == version
+          assert app['SUPublicEDKey'] == os.environ['UPDATE_KEY']
+          PY
+      - name: Sign and independently verify the Sparkle-compatible Ed25519 signature
         env:
           SIGNING_KEY: ${{ secrets.ANIMIUS_SIGNING_KEY }}
         run: |
-          set -euo pipefail
-          test -n "$SIGNING_KEY"
-          file="dist/Animius-$VERSION-arm64.zip"
-          printf '%s' "$SIGNING_KEY" | tools/bin/sign_update --ed-key-file - -p "$file" > "$file.sig"
-      - name: Independently verify the detached signature
-        run: |
-          set -euo pipefail
-          file="dist/Animius-$VERSION-arm64.zip"
-          swift - "$file" "$file.sig" "$UPDATE_KEY" <<'SWIFT'
-          import CryptoKit
-          import Foundation
-          let args = CommandLine.arguments
-          let data = try Data(contentsOf: URL(fileURLWithPath: args[1]))
-          let signature = try String(contentsOfFile: args[2], encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-          let key = try Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: args[3])!)
-          guard let sig = Data(base64Encoded: signature), key.isValidSignature(sig, for: data) else { exit(1) }
-          SWIFT
+          node <<'JS'
+          const crypto = require('node:crypto')
+          const fs = require('node:fs')
+          const file = 'dist/Animius-' + process.env.VERSION + '-arm64.zip'
+          const payload = fs.readFileSync(file)
+          const bytes = Buffer.from(process.env.SIGNING_KEY, 'base64')
+          if (bytes.length !== 32) throw Error('Missing signing seed')
+          const publicKey = {kty:'OKP', crv:'Ed25519', x:Buffer.from(process.env.UPDATE_KEY,'base64').toString('base64url')}
+          const key = crypto.createPrivateKey({format:'jwk', key:{...publicKey, d:bytes.toString('base64url')}})
+          const signature = crypto.sign(null, payload, key)
+          const trusted = crypto.createPublicKey({format:'jwk', key:publicKey})
+          if (!crypto.verify(null, payload, trusted, signature)) throw Error('Signing identity mismatch')
+          fs.writeFileSync(file + '.sig', signature.toString('base64') + '\n')
+          JS
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: signed-mac
@@ -124,7 +130,7 @@ jobs:
           overwrite: true
 
   android:
-    needs: build
+    needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -141,7 +147,7 @@ jobs:
           packages: 'platforms;android-36 build-tools;35.0.0'
       - name: Build unsigned Android companion and test the sync protocol
         env:
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           bash gradlew --no-daemon -PcompanionVersion="$VERSION" :app:testDebugUnitTest --tests 'com.lanlinju.animius.sync.*' :app:assembleRelease
           mkdir dist
@@ -156,12 +162,12 @@ jobs:
 
   sign-android:
     if: github.event_name == 'push'
-    needs: [build, android]
+    needs: [version, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: android-companion
     env:
-      VERSION: ${{ needs.build.outputs.version }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -198,7 +204,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push'
-    needs: [build, sign, sign-android]
+    needs: [version, sign, sign-android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -211,7 +217,7 @@ jobs:
           path: dist
       - name: Verify uploaded assets before publishing
         env:
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
