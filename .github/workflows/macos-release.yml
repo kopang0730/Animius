@@ -1,0 +1,178 @@
+name: Release Animius
+on:
+  push:
+    tags: ['macos-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Build and test only. Version without macos-v'
+        default: '1.3.0'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: animius-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release tag and main branch ancestry
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            git merge-base --is-ancestor HEAD origin/main
+            version="${GITHUB_REF_NAME#macos-v}"
+          else
+            version="$INPUT_VERSION"
+          fi
+          [[ "$version" =~ ^(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft==false and .prerelease==false) | .tag_name' > "$RUNNER_TEMP/published"
+            python3 macos/Scripts/check-version.py "$version" "$RUNNER_TEMP/published"
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+      - name: Test, package and exercise upgrade and rollback
+        working-directory: macos
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+          ANIMIUS_STAGE_ONLY: '1'
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          swift --version
+          swift run -c release AnimiusCheck
+          Scripts/release.sh "$VERSION"
+          swift run -c release AnimiusCheck --prepare-update-test "dist/$VERSION/Animius.app" "$RUNNER_TEMP/upgrade"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: mac
+          path: |
+            macos/dist/${{ steps.version.outputs.value }}/*.dmg
+            macos/dist/${{ steps.version.outputs.value }}/*.zip
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  sign:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: macos-15
+    environment: macos-release
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      UPDATE_KEY: 5kKjkMDXflngqCkxA1oKDSAvS6ctUXxjn63msGv22Ow=
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: mac
+          path: dist
+      - name: Check application identity and pinned Sparkle
+        run: |
+          set -euo pipefail
+          base="dist/Animius-$VERSION-arm64"
+          hdiutil verify -quiet "$base.dmg"
+          ditto -x -k "$base.zip" verify
+          app=verify/Animius.app
+          codesign --verify --deep --strict "$app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.kopang0730.Animius
+          test "$(plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist")" = "$UPDATE_KEY"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
+          curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' https://github.com/sparkle-project/Sparkle/releases/download/2.11.2/Sparkle-for-Swift-Package-Manager.zip -o tools.zip
+          echo '0510ce38ba0f7404ea1898c90eb6126990f995fca74e6d0e6145651e5896fa68  tools.zip' | shasum -a 256 -c -
+          ditto -x -k tools.zip tools
+      - name: Sign update
+        env:
+          SIGNING_KEY: ${{ secrets.ANIMIUS_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEY"
+          file="dist/Animius-$VERSION-arm64.zip"
+          printf '%s' "$SIGNING_KEY" | tools/bin/sign_update --ed-key-file - -p "$file" > "$file.sig"
+      - name: Independently verify the detached signature
+        run: |
+          set -euo pipefail
+          file="dist/Animius-$VERSION-arm64.zip"
+          swift - "$file" "$file.sig" "$UPDATE_KEY" <<'SWIFT'
+          import CryptoKit
+          import Foundation
+          let args = CommandLine.arguments
+          let data = try Data(contentsOf: URL(fileURLWithPath: args[1]))
+          let signature = try String(contentsOfFile: args[2], encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+          let key = try Curve25519.Signing.PublicKey(rawRepresentation: Data(base64Encoded: args[3])!)
+          guard let sig = Data(base64Encoded: signature), key.isValidSignature(sig, for: data) else { exit(1) }
+          SWIFT
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: signed-mac
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: signed-mac
+          path: dist
+      - name: Verify uploaded assets before publishing
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="macos-v$VERSION"
+          test "$GITHUB_REF_NAME" = "$tag"
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          cd dist
+          base="Animius-$VERSION-arm64"
+          files=("$base.dmg" "$base.zip" "$base.zip.sig")
+          for file in "${files[@]}"; do test -s "$file"; done
+          {
+            echo "Mac 首次安装请下载 DMG，适用于 Apple 芯片、macOS 14 及以上版本。应用仅做本地代码签名，尚未经过 Apple 公证。"
+            echo
+            echo "Mac 1.1 起支持自动下载和签名校验，确认安装后重启。ZIP 和 .sig 供应用内更新使用。"
+            echo
+            echo "[使用说明](https://github.com/$GH_REPO/blob/$tag/macos/README.md)"
+            echo
+            echo '### SHA-256'
+            echo '~~~'
+            sha256sum "${files[@]}"
+            echo '~~~'
+          } > ../notes.md
+          if gh release view "$tag" --json isDraft,targetCommitish > ../old.json 2>/dev/null; then
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' ../old.json
+            gh release upload "$tag" --clobber "${files[@]}"
+            gh release edit "$tag" --notes-file ../notes.md
+          else
+            gh release create "$tag" --draft --verify-tag --target "$GITHUB_SHA" --title "Animius $VERSION" --notes-file ../notes.md "${files[@]}"
+          fi
+          gh release view "$tag" --json assets,isDraft > ../uploaded.json
+          jq -e --argjson n "${#files[@]}" '.isDraft and (.assets | length) == $n' ../uploaded.json
+          for file in "${files[@]}"; do
+            sum="$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg name "$file" --arg hash "sha256:$sum" '.assets[] | select(.name==$name) | .state=="uploaded" and .digest==$hash' ../uploaded.json
+          done
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --draft=false --latest

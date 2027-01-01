@@ -10,7 +10,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30  # 设置超时时间为30分钟
 
     steps:
@@ -26,7 +26,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -35,13 +35,13 @@ jobs:
       - name: Build APK
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
         env:
           DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
           DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
 
       # Upload APK as artifact
-      - name: Upload Signed APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: pre-release

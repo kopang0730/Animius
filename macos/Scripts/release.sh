@@ -17,11 +17,6 @@ if [[ -e "$out" ]]; then
 fi
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/Animius-release.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
-# Only the publisher needs the signing tool. The app does not include it or access the private key.
-source_url="https://github.com/sparkle-project/Sparkle/releases/download/2.11.2/Sparkle-for-Swift-Package-Manager.zip"
-curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 "$source_url" -o "$scratch/tools.zip"
-echo "0510ce38ba0f7404ea1898c90eb6126990f995fca74e6d0e6145651e5896fa68  $scratch/tools.zip" | shasum -a 256 -c -
-ditto -x -k "$scratch/tools.zip" "$scratch/tools"
 export CONFIGURATION=release ANIMIUS_VERSION="$version"
 Scripts/dmg.sh "$out"
 app="$out/Animius.app"
@@ -31,6 +26,15 @@ file="Animius-$version-$arch.zip"
 ditto --noextattr --norsrc "$app" "$scratch/Animius.app"
 codesign --verify --deep --strict "$scratch/Animius.app"
 ditto -c -k --keepParent "$scratch/Animius.app" "$out/$file"
+if [[ "${ANIMIUS_STAGE_ONLY:-0}" == "1" ]]; then
+    echo "Packaged for a separate signing job."
+    exit 0
+fi
+# Only the publisher needs the signing tool. The app does not include it or access the private key.
+source_url="https://github.com/sparkle-project/Sparkle/releases/download/2.11.2/Sparkle-for-Swift-Package-Manager.zip"
+curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 "$source_url" -o "$scratch/tools.zip"
+echo "0510ce38ba0f7404ea1898c90eb6126990f995fca74e6d0e6145651e5896fa68  $scratch/tools.zip" | shasum -a 256 -c -
+ditto -x -k "$scratch/tools.zip" "$scratch/tools"
 signer="$scratch/tools/bin/sign_update"
 if [[ -n "$signing_key" ]]; then
     # Optional use in a protected release environment with a secret supplied on stdin.
