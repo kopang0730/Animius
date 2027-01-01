@@ -39,6 +39,10 @@ git push origin HEAD:refs/tags/macos-v1.3.1
 
 5. 从可写目录打开上一版，点击侧栏「检查更新」。先选「稍后」确认应用保持原版，再点击侧栏的版本提示，选「安装并重启」。检查新版本号、收藏和续播是否正常。测试通过后再向用户推荐。
 
+## Android 模拟器验证
+
+在 [Android sync emulator](https://github.com/kopang0730/Animius/actions/workflows/android-sync-check.yml) 手动运行，留空输入可在 Android 13 上检查同步记录写入、回退和删除。正式版签名任务完成后，也可以填入该次 Release Animius 运行编号。该模式验证该次构建的签名证书，安装 APK 并点击至配对页面，不读取任何真实配对码。
+
 ## 版本识别
 
 - 应用读取 [公开 Release 列表](https://api.github.com/repos/kopang0730/Animius/releases?per_page=50) 的前 50 项，比较三段十进制版本号。接受 `macos-v1.3.1`、`v1.3.1` 或 `1.3.1`，推荐前者，以免触发仓库原有的 Android 标签构建任务。

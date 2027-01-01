@@ -103,7 +103,7 @@ struct PairingSheet: View {
             Text("配对后，Silisili 和 AGE 的收藏、线路、集数和播放进度会自动合并。取消收藏、删除历史也会同步。下载文件留在原设备。")
                 .foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             if let account = sync.account, sync.enabled {
-                Text("在 Android 打开「观看历史」→ 云朵图标 →「扫描 Mac 配对码」，核对服务地址后点「配对并合并」。")
+                Text("在 Android 打开「时间表」→ 时钟图标 →「播放记录」→ 云朵图标 →「扫描 Mac 配对码」，核对服务地址后点「配对并合并」。")
                     .fixedSize(horizontal: false, vertical: true)
                 Text(account.host).font(.caption.monospaced()).foregroundStyle(Theme.dim)
                 if reveal {
