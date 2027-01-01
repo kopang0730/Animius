@@ -6,7 +6,7 @@ on:
     inputs:
       version:
         description: 'Build and test only. Version without macos-v'
-        default: '1.3.0'
+        default: '1.3.1'
         required: true
         type: string
 permissions:
@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.value }}
+      mac_zip: ${{ steps.version.outputs.mac_zip }}
+      mac_dmg: ${{ steps.version.outputs.mac_dmg }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -42,10 +44,25 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft==false and .prerelease==false) | .tag_name' > "$RUNNER_TEMP/published"
             python3 macos/Scripts/check-version.py "$version" "$RUNNER_TEMP/published"
+            # A maintainer can bind a locally tested backup to an annotated tag during a runner outage.
+            gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" > "$RUNNER_TEMP/tag-ref.json"
+            if [[ "$(jq -r .object.type "$RUNNER_TEMP/tag-ref.json")" == tag ]]; then
+              object="$(jq -er .object.sha "$RUNNER_TEMP/tag-ref.json")"
+              gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" > "$RUNNER_TEMP/tag-object.json"
+              subject="$(jq -r '.message | split("\n")[0]' "$RUNNER_TEMP/tag-object.json")"
+              if [[ "$subject" == Mac-Backup:* ]]; then
+                [[ "$GITHUB_ACTOR" == "$GITHUB_REPOSITORY_OWNER" ]]
+                [[ "$(jq -er .object.sha "$RUNNER_TEMP/tag-object.json")" == "$GITHUB_SHA" ]]
+                [[ "$subject" =~ ^Mac-Backup:\ ([0-9a-f]{64})\ ([0-9a-f]{64})$ ]]
+                echo "mac_zip=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+                echo "mac_dmg=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+              fi
+            fi
           fi
           echo "value=$version" >> "$GITHUB_OUTPUT"
 
   build:
+    if: needs.version.outputs.mac_zip == ''
     needs: version
     runs-on: macos-latest
     timeout-minutes: 25
@@ -78,9 +95,58 @@ jobs:
           retention-days: 3
           overwrite: true
 
+  backup:
+    needs: version
+    if: github.event_name == 'push' && needs.version.outputs.mac_zip != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    # A repository write token is needed to see a draft release. No checkout or signing secrets.
+    permissions:
+      contents: write
+    steps:
+      - name: Check the owner's tag, draft commit, exact assets and original update signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+          ZIP_SHA: ${{ needs.version.outputs.mac_zip }}
+          DMG_SHA: ${{ needs.version.outputs.mac_dmg }}
+        run: |
+          set -euo pipefail
+          tag="macos-v$VERSION"
+          test "$GITHUB_REF_NAME" = "$tag"
+          gh release view "$tag" --json isDraft,targetCommitish,assets > draft.json
+          jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish==$sha and (.assets|length)==3' draft.json
+          base="Animius-$VERSION-arm64"
+          gh release download "$tag" -D stage -p "$base.zip" -p "$base.dmg" -p "$base.zip.sig"
+          cd stage
+          printf '%s  %s\n' "$ZIP_SHA" "$base.zip" "$DMG_SHA" "$base.dmg" | sha256sum -c -
+          node <<'JS'
+          const crypto = require('node:crypto')
+          const fs = require('node:fs')
+          const file = 'Animius-' + process.env.VERSION + '-arm64.zip'
+          const key = crypto.createPublicKey({ format: 'jwk', key: {
+            kty: 'OKP', crv: 'Ed25519', x: Buffer.from('5kKjkMDXflngqCkxA1oKDSAvS6ctUXxjn63msGv22Ow=', 'base64').toString('base64url')
+          }})
+          const sig = Buffer.from(fs.readFileSync(file + '.sig','utf8').trim(), 'base64')
+          if (!crypto.verify(null, fs.readFileSync(file), key, sig)) throw Error('Untrusted Mac backup')
+          JS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: mac
+          path: |
+            stage/*.zip
+            stage/*.dmg
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
   sign:
-    needs: [version, build]
-    if: github.event_name == 'push'
+    needs: [version, build, backup]
+    if: >-
+      !cancelled() && github.event_name == 'push' && needs.version.result == 'success' &&
+      ((needs.build.result == 'success' && needs.backup.result == 'skipped') ||
+       (needs.build.result == 'skipped' && needs.backup.result == 'success'))
     runs-on: ubuntu-24.04
     environment: macos-release
     timeout-minutes: 10
@@ -203,7 +269,9 @@ jobs:
           overwrite: true
 
   publish:
-    if: github.event_name == 'push'
+    if: >-
+      !cancelled() && github.event_name == 'push' && needs.version.result == 'success' &&
+      needs.sign.result == 'success' && needs.sign-android.result == 'success'
     needs: [version, sign, sign-android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -220,6 +288,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          LOCAL_MAC: ${{ needs.version.outputs.mac_zip }}
         run: |
           set -euo pipefail
           tag="macos-v$VERSION"
@@ -236,6 +305,12 @@ jobs:
             echo
             echo "Android 手机请安装 APK。独立包名可与原版并存。两端在「跨端同步」中配对后可同步共同片源的收藏和播放进度。"
             echo
+            echo "换 Mac 或系统用户时，先在原 Mac 的「跨端同步」复制配对码，在新 Mac 选择「导入配对码」→「验证并保存」→「启用本机同步」。"
+            echo
+            if [[ -n "$LOCAL_MAC" ]]; then
+              echo "本次 Mac 安装包在本机编译和验证，GitHub Actions 核对标签中的摘要并重新签署更新包，同时编译、签名 Android 版。"
+              echo
+            fi
             echo "[同步指南](https://github.com/$GH_REPO/blob/$tag/sync/README.md) · [使用说明](https://github.com/$GH_REPO/blob/$tag/macos/README.md)"
             echo
             echo '### SHA-256'

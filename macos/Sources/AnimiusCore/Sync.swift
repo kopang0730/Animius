@@ -152,6 +152,13 @@ package struct SyncAccount: Sendable {
         return (try Data(contentsOf: file), rev)
     }
 
+    // Validate only the remote library. Importing a code must never send a local snapshot.
+    package func verifyPairing() async throws {
+        let (data, tag) = try await request()
+        if tag == "\"0\"" && data.isEmpty { return }
+        _ = try open(data)
+    }
+
     package func exchange(_ local: SyncState) async throws -> SyncState {
         for _ in 0..<3 {
             let (data, tag) = try await request()

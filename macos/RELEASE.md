@@ -4,10 +4,10 @@
 
 在主分支推送准备好的代码，确认 [Android CI](https://github.com/kopang0730/Animius/actions/workflows/android_ci.yml) 通过。想在正式发布前试打包，可手动运行 [Release Animius](https://github.com/kopang0730/Animius/actions/workflows/macos-release.yml)，手动运行只检查和构建。
 
-在仓库根目录对已推送到 main 的提交打标签。下例假定已发布 1.3.0。
+在仓库根目录对已推送到 main 的提交打标签。下例假定已发布 1.3.1。
 
 ```sh
-git push origin HEAD:refs/tags/macos-v1.3.1
+git push origin HEAD:refs/tags/macos-v1.3.2
 ```
 
 工作流会把标签版本写入两个安装包。版本号是三段数字，每段 0 至 99，必须高于已有 Mac 正式版。保留 `v*` 给旧版 Android 工作流。只推 main 不发布。
@@ -21,24 +21,40 @@ git push origin HEAD:refs/tags/macos-v1.3.1
 
 ## 本地手动打包 Mac 的备用步骤
 
-1. 在准备发版的 Mac 上，将要发布的源码提交到自己的仓库并确认版本号高于已有正式版。下文用 1.3.1 举例。安装了 1.0 的用户需要先手动安装 1.1 或之后的版本，才有应用内更新功能。
+1. 在准备发版的 Mac 上，将要发布的源码提交到自己的仓库并确认版本号高于已有正式版。下文用 1.3.2 举例。安装了 1.0 的用户需要先手动安装 1.1 或之后的版本，才有应用内更新功能。
 2. 打开终端进入仓库的 `macos` 目录，运行以下命令。脚本只在本机准备文件，不会提交代码、推送标签或发布版本。
 
    ```sh
    swift run -c release AnimiusCheck --github --filters --providers --comments
-   Scripts/release.sh 1.3.1
+   Scripts/release.sh 1.3.2
    ```
 
-3. 如系统提示 `sign_update` 要求访问钥匙串，核对是当前正在运行的发版工具及对应的 Animius 签名项，在系统对话框内授权。看到脚本末尾的 `Verified` 表示更新签名与应用内公钥匹配。打包或签名失败时不要发布残缺文件。重试可以用新目录，例如 `Scripts/release.sh 1.3.1 "$PWD/dist/1.3.1-retry"`。
-4. 前往 [新建 GitHub Release](https://github.com/kopang0730/Animius/releases/new)，将目标选为这次构建所用的提交，使用标签 `macos-v1.3.1`。把以下三个文件从 `dist/1.3.1/` 原样上传，确认上传完成后发布为正式版。不要勾选预发布。
+3. 如系统提示 `sign_update` 要求访问钥匙串，核对是当前正在运行的发版工具及对应的 Animius 签名项，在系统对话框内授权。看到脚本末尾的 `Verified` 表示更新签名与应用内公钥匹配。打包或签名失败时不要发布残缺文件。重试可以用新目录，例如 `Scripts/release.sh 1.3.2 "$PWD/dist/1.3.2-retry"`。
+4. 前往 [新建 GitHub Release](https://github.com/kopang0730/Animius/releases/new)，将目标选为这次构建所用的提交，使用标签 `macos-v1.3.2`。把以下三个文件从 `dist/1.3.2/` 原样上传，确认上传完成后发布为正式版。不要勾选预发布。
 
    | 附件 | 用途 |
    | --- | --- |
-   | `Animius-1.3.1-arm64.zip` | 应用内下载 |
-   | `Animius-1.3.1-arm64.zip.sig` | 校验 ZIP 的发布签名 |
-   | `Animius-1.3.1-arm64.dmg` | 首次安装与手动升级 |
+   | `Animius-1.3.2-arm64.zip` | 应用内下载 |
+   | `Animius-1.3.2-arm64.zip.sig` | 校验 ZIP 的发布签名 |
+   | `Animius-1.3.2-arm64.dmg` | 首次安装与手动升级 |
 
 5. 从可写目录打开上一版，点击侧栏「检查更新」。先选「稍后」确认应用保持原版，再点击侧栏的版本提示，选「安装并重启」。检查新版本号、收藏和续播是否正常。测试通过后再向用户推荐。
+
+## GitHub Apple 芯片运行器不可用时
+
+仅当标准运行器持续无法分配时，仓库所有者可以使用本机打包的备用方式。正常的轻量标签仍由 GitHub 从头编译。请在干净的、已推送到 main 的提交上操作，使用当前标签版本运行本地构建和更新测试，检查 ZIP、签名和 DMG，确认 DMG 内的应用与 ZIP 一致。以下命令在仓库根目录运行，示例版本号和 dir 需对应实际产物。
+
+```sh
+version=1.3.2
+tag="macos-v$version"
+dir="macos/dist/$version"
+base="$dir/Animius-$version-arm64"
+gh release create "$tag" --draft --target "$(git rev-parse HEAD)" --title "Animius $version" --notes "待校验" "$base.zip" "$base.zip.sig" "$base.dmg"
+git tag -a "$tag" -m "Mac-Backup: $(shasum -a 256 "$base.zip" | cut -d' ' -f1) $(shasum -a 256 "$base.dmg" | cut -d' ' -f1)"
+git push origin "refs/tags/$tag"
+```
+
+工作流核对带注释标签中的两个摘要、发起者、目标提交、草稿附件和原公钥签名。通过后分别重新签署 Mac 更新包、从源码构建并签署 Android，再检查全部发布附件。不要手工改动草稿中的安装包。
 
 ## Android 模拟器验证
 
@@ -46,7 +62,7 @@ git push origin HEAD:refs/tags/macos-v1.3.1
 
 ## 版本识别
 
-- 应用读取 [公开 Release 列表](https://api.github.com/repos/kopang0730/Animius/releases?per_page=50) 的前 50 项，比较三段十进制版本号。接受 `macos-v1.3.1`、`v1.3.1` 或 `1.3.1`，推荐前者，以免触发仓库原有的 Android 标签构建任务。
+- 应用读取 [公开 Release 列表](https://api.github.com/repos/kopang0730/Animius/releases?per_page=50) 的前 50 项，比较三段十进制版本号。接受 `macos-v1.3.2`、`v1.3.2` 或 `1.3.2`，推荐前者，以免触发仓库原有的 Android 标签构建任务。
 - 只有同一正式版中同时存在对应架构的 ZIP 和 .sig 才会下载。推送代码、只推标签、只上传 APK 或 DMG、发布预览版，都不会触发 Mac 升级。为撤回已发布的错误版本，应另发一个更高的修复版本。
 - 脚本为当前 Mac 架构出包。若要覆盖其他架构，需要在对应架构上构建并签名。上传后请勿重新压缩 ZIP，内容的任何变化都会使签名失效。
 

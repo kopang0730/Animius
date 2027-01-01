@@ -1,6 +1,7 @@
 import Foundation
 import AnimiusCore
 import CryptoKit
+import Security
 
 @MainActor
 enum SyncChecks {
@@ -41,11 +42,40 @@ enum SyncChecks {
                   "deletions survive offline restart, old device cannot restore removed entries")
     }
 
+    /// Opt-in integration test. Never read, replace, or delete the owner's real item.
+    static func keychain() throws {
+        let service = "com.kopang0730.Animius.test." + UUID().uuidString
+        let store = PairingKeychain(service: service)
+        let identity: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: "owner"]
+        defer { SecItemDelete(identity as CFDictionary) }
+        do {
+            _ = try store.read()
+            throw Failure("new user should have no pairing")
+        } catch PairingKeychainError.missing { print("PASS new Mac has an explicit missing-code state") }
+        func account() throws -> SyncAccount {
+            let bytes = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+            return try SyncAccount("animius1:example.org:" + bytes.base64EncodedString())
+        }
+        let a = try account()
+        try store.save(a)
+        try store.save(a)
+        try check(try store.read().code == a.code, "import, reread and repeat pairing on a new Mac")
+        do {
+            try store.save(account())
+            throw Failure("different pairing overwrote existing account")
+        } catch PairingKeychainError.conflict {
+            try check(try store.read().code == a.code, "a different code cannot overwrite the saved pairing")
+        }
+    }
+
     /// Accepts a disposable test account only, never the user's library or Keychain item.
     static func peer(_ mode: String, directory: URL) async throws {
         let account = try SyncAccount(readLine() ?? "")
         let library = Library(directory: directory.appending(path: "roundtrip"))
-        if mode == "send" {
+        if mode == "verify" {
+            try await account.verifyPairing()
+            print("PASS Mac verified pairing without writing a library")
+        } else if mode == "send" {
             library.toggleFavorite(show)
             library.record(show, episode: ep, position: 128.45, duration: 1380)
             let result = try await account.exchange(library.snapshot())
