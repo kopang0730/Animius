@@ -1,29 +1,47 @@
-# 发布 Mac 更新
+# 发布 Mac 与 Android 同步版
 
-## 操作步骤
+## 用标签发布
 
-1. 在准备发版的 Mac 上，将要发布的源码提交到自己的仓库并确认版本号高于已有正式版。下文用 1.2.1 举例。安装了 1.0 的用户需要先手动安装 1.1 或之后的版本，才有应用内更新功能。
+在主分支推送准备好的代码，确认 [Android CI](https://github.com/kopang0730/Animius/actions/workflows/android_ci.yml) 通过。想在正式发布前试打包，可手动运行 [Release Animius](https://github.com/kopang0730/Animius/actions/workflows/macos-release.yml)，手动运行只检查和构建。
+
+在仓库根目录对已推送到 main 的提交打标签。下例假定已发布 1.3.0。
+
+```sh
+git push origin HEAD:refs/tags/macos-v1.3.1
+```
+
+工作流会把标签版本写入两个安装包。版本号是三段数字，每段 0 至 99，必须高于已有 Mac 正式版。保留 `v*` 给旧版 Android 工作流。只推 main 不发布。
+
+- 编译任务不接触发行密钥。签名任务使用仅限 `macos-v*` 标签的 GitHub Environments。Mac 使用 `macos-release` 中的 `ANIMIUS_SIGNING_KEY`，是现有 Sparkle 签名种子的 Base64。Android 使用 `android-companion` 中的 `ANDROID_SIGNING_STORE` 和 `ANDROID_STORE_PASSWORD`，签名别名为 `animius-companion`。请离线保管原密钥和恢复材料。
+- Mac 在 Apple 芯片运行器上打包、验证代码签名并测试升级回滚。独立签名任务用 Node.js 标准 Ed25519 签署 ZIP，按客户端信任的公钥验签。Android 同步版单独编译，用 apksigner 签名并核对证书指纹、包名和版本。
+- 发布任务核对标签指向、四个附件和 GitHub 返回的摘要，确认无误后才公开草稿。已有正式版不会被覆盖。上传中断时可在 Actions 重跑失败任务，保留同一提交的草稿。需要修复已发布版本时请使用更高的版本号。
+- 不要向不受信任的人员授予仓库写入或发版权限。修改受信任的工作流或标签规则也会影响签名权限。Apple Developer ID 和公证仍需另行配置。
+- 仓库分叉不会继承任何 Secret。其他维护者必须替换应用公钥、工作流公钥和 Android 证书指纹，并配置自己的 GitHub Environments。
+
+## 本地手动打包 Mac 的备用步骤
+
+1. 在准备发版的 Mac 上，将要发布的源码提交到自己的仓库并确认版本号高于已有正式版。下文用 1.3.1 举例。安装了 1.0 的用户需要先手动安装 1.1 或之后的版本，才有应用内更新功能。
 2. 打开终端进入仓库的 `macos` 目录，运行以下命令。脚本只在本机准备文件，不会提交代码、推送标签或发布版本。
 
    ```sh
    swift run -c release AnimiusCheck --github --filters --providers --comments
-   Scripts/release.sh 1.2.1
+   Scripts/release.sh 1.3.1
    ```
 
-3. 如系统提示 `sign_update` 要求访问钥匙串，核对是当前正在运行的发版工具及对应的 Animius 签名项，在系统对话框内授权。看到脚本末尾的 `Verified` 表示更新签名与应用内公钥匹配。打包或签名失败时不要发布残缺文件。重试可以用新目录，例如 `Scripts/release.sh 1.2.1 "$PWD/dist/1.2.1-retry"`。
-4. 前往 [新建 GitHub Release](https://github.com/kopang0730/Animius/releases/new)，将目标选为这次构建所用的提交，使用标签 `macos-v1.2.1`。把以下三个文件从 `dist/1.2.1/` 原样上传，确认上传完成后发布为正式版。不要勾选预发布。
+3. 如系统提示 `sign_update` 要求访问钥匙串，核对是当前正在运行的发版工具及对应的 Animius 签名项，在系统对话框内授权。看到脚本末尾的 `Verified` 表示更新签名与应用内公钥匹配。打包或签名失败时不要发布残缺文件。重试可以用新目录，例如 `Scripts/release.sh 1.3.1 "$PWD/dist/1.3.1-retry"`。
+4. 前往 [新建 GitHub Release](https://github.com/kopang0730/Animius/releases/new)，将目标选为这次构建所用的提交，使用标签 `macos-v1.3.1`。把以下三个文件从 `dist/1.3.1/` 原样上传，确认上传完成后发布为正式版。不要勾选预发布。
 
    | 附件 | 用途 |
    | --- | --- |
-   | `Animius-1.2.1-arm64.zip` | 应用内下载 |
-   | `Animius-1.2.1-arm64.zip.sig` | 校验 ZIP 的发布签名 |
-   | `Animius-1.2.1-arm64.dmg` | 首次安装与手动升级 |
+   | `Animius-1.3.1-arm64.zip` | 应用内下载 |
+   | `Animius-1.3.1-arm64.zip.sig` | 校验 ZIP 的发布签名 |
+   | `Animius-1.3.1-arm64.dmg` | 首次安装与手动升级 |
 
 5. 从可写目录打开上一版，点击侧栏「检查更新」。先选「稍后」确认应用保持原版，再点击侧栏的版本提示，选「安装并重启」。检查新版本号、收藏和续播是否正常。测试通过后再向用户推荐。
 
 ## 版本识别
 
-- 应用读取 [公开 Release 列表](https://api.github.com/repos/kopang0730/Animius/releases?per_page=50) 的前 50 项，比较三段十进制版本号。接受 `macos-v1.2.1`、`v1.2.1` 或 `1.2.1`，推荐前者，以免触发仓库原有的 Android 标签构建任务。
+- 应用读取 [公开 Release 列表](https://api.github.com/repos/kopang0730/Animius/releases?per_page=50) 的前 50 项，比较三段十进制版本号。接受 `macos-v1.3.1`、`v1.3.1` 或 `1.3.1`，推荐前者，以免触发仓库原有的 Android 标签构建任务。
 - 只有同一正式版中同时存在对应架构的 ZIP 和 .sig 才会下载。推送代码、只推标签、只上传 APK 或 DMG、发布预览版，都不会触发 Mac 升级。为撤回已发布的错误版本，应另发一个更高的修复版本。
 - 脚本为当前 Mac 架构出包。若要覆盖其他架构，需要在对应架构上构建并签名。上传后请勿重新压缩 ZIP，内容的任何变化都会使签名失效。
 

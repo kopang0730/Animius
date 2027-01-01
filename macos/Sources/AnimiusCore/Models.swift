@@ -6,11 +6,19 @@ package struct Show: Codable, Identifiable, Hashable, Sendable {
     package let poster: URL?
     package var subtitle = ""
     package var summary = ""
+    package init(id: String, title: String, poster: URL?, subtitle: String = "", summary: String = "") {
+        self.id = id
+        self.title = title
+        self.poster = poster
+        self.subtitle = subtitle
+        self.summary = summary
+    }
 }
 
 package struct Episode: Codable, Identifiable, Hashable, Sendable {
     package let id: String
     package let name: String
+    package init(id: String, name: String) { self.id = id; self.name = name }
 }
 
 package struct Details: Sendable {

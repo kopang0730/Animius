@@ -14,6 +14,7 @@ package final class Playback {
     private let resolve: @Sendable (Episode) async throws -> URL
     @ObservationIgnored private var load: Task<Void, Never>?
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var lastCheckpoint: Double?
 
     package init(library: Library, resolve: @escaping @Sendable (Episode) async throws -> URL) {
         self.resolve = resolve
@@ -117,7 +118,10 @@ package final class Playback {
 
     package func checkpoint() {
         guard started, let show, let episode, let item = player.currentItem else { return }
-        library.record(show, episode: episode, position: player.currentTime().seconds, duration: item.duration.seconds)
+        let position = player.currentTime().seconds
+        guard position.isFinite, position > 0, lastCheckpoint.map({ abs($0 - position) > 0.01 }) ?? true else { return }
+        lastCheckpoint = position
+        library.record(show, episode: episode, position: position, duration: item.duration.seconds)
     }
 
     package func stop() {
@@ -130,6 +134,7 @@ package final class Playback {
         problem = nil
         retrying = false
         waiting = false
+        lastCheckpoint = nil
         episode = nil
         show = nil
     }

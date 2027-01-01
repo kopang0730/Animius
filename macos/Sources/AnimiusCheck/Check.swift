@@ -21,6 +21,10 @@ func check(_ value: Bool, _ name: String) throws {
         do {
             try offline(directory)
             try UpdateChecks.offline()
+            try SyncChecks.offline(directory)
+            if let i = CommandLine.arguments.firstIndex(of: "--sync-peer"), CommandLine.arguments.count > i + 1 {
+                try await SyncChecks.peer(CommandLine.arguments[i + 1], directory: directory)
+            }
             if CommandLine.arguments.contains("--github") { try await UpdateChecks.github() }
             if let i = CommandLine.arguments.firstIndex(of: "--prepare-update-test"), CommandLine.arguments.count > i + 2 {
                 try await UpdateChecks.exercise(app: URL(filePath: CommandLine.arguments[i+1]),

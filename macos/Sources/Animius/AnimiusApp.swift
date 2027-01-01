@@ -4,10 +4,15 @@ import AnimiusCore
 @main struct AnimiusApp: App {
     @State private var browser = Browser()
     @State private var updates = Updates()
+    @State private var sync = LibrarySync()
     @AppStorage("automaticUpdates") private var automatic = true
     var body: some Scene {
         Window("Animius", id: "main") {
-            Root().modifier(UpdatePrompts()).environment(updates).environment(browser)
+            Root().modifier(UpdatePrompts()).environment(updates).environment(browser).environment(sync)
+                .task { await sync.watch(browser.library) }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    sync.sync(browser.library)
+                }
                 .preferredColorScheme(.light).tint(Theme.key)
                 .frame(minWidth: 900, minHeight: 610)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
@@ -45,6 +50,8 @@ extension Notification.Name {
 
 struct Root: View {
     @Environment(Browser.self) private var browser
+    @Environment(LibrarySync.self) private var sync
+    @State private var pairing = false
     @FocusState private var searchFocused: Bool
     var body: some View {
         ZStack {
@@ -86,6 +93,7 @@ struct Root: View {
         .alert("Animius", isPresented: Binding(get: { browser.alert != nil }, set: { if !$0 { browser.alert = nil } })) {
             Button("好", role: .cancel) {}
         } message: { Text(browser.alert ?? "") }
+        .sheet(isPresented: $pairing) { PairingSheet() }
         .onAppear { browser.start() }
         .onDisappear { browser.playback.stop() }
     }
@@ -120,6 +128,8 @@ struct Root: View {
             .padding(.horizontal, 12).frame(width: 274, height: 35)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: 11))
             .overlay(RoundedRectangle(cornerRadius: 11).stroke(searchFocused ? Theme.key : Theme.line, lineWidth: 1))
+            Tool(icon: sync.busy ? "arrow.triangle.2.circlepath.icloud" : (sync.enabled ? "checkmark.icloud" : "icloud"),
+                 label: "跨端同步") { pairing = true }
             if browser.selected == nil && [.browse, .search].contains(browser.section) {
                 Tool(icon: "arrow.clockwise", label: "重新加载", action: browser.reloadResults).keyboardShortcut("r")
             } else if browser.section == .calendar && browser.selected == nil {

@@ -3,13 +3,19 @@
 一个简洁的播放动漫的App，支持下载，弹幕，多数据源等功能，使用[Jetpack Compose](https://developer.android.com/jetpack?hl=zh-cn)
 进行开发
 
+## Mac 和 Android 同步版
+
+[下载两个客户端](https://github.com/kopang0730/Animius/releases/latest) · [跨端同步指南](sync/README.md) · [标签发版](macos/RELEASE.md)
+
+Mac 下载 DMG，Android 下载 APK。两端配对后可以同步 Silisili 和 AGE 动漫的收藏、集数、线路与播放位置。配对码来自个人服务，公开安装包不带共享账号。Android 同步版使用独立包名，可与下方原版并存。
+
 ## macOS 客户端
 
 [下载 Mac 版](https://github.com/kopang0730/Animius/releases) · [使用与构建说明](macos/README.md) · [维护者发版指南](macos/RELEASE.md)
 
 Mac 版适用于 Apple 芯片和 macOS 14 及以上系统。下载文件名以 `arm64.dmg` 结尾的安装镜像，将 Animius 拖入「应用程序」。当前为本地签名构建，未经 Apple 公证。支持 Silisili 与 AGE 动漫、分类搜索、每周排期、离线下载、弹幕和应用内更新。
 
-## Android 如何下载安装
+## Android 原版如何下载安装
 
 点击此链接[下载地址](https://github.com/Lanlinju/Anime/releases/latest)
 前往下载页面，然后选择下载以`.apk`结尾的文件。Android
