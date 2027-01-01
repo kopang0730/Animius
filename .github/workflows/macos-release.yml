@@ -12,11 +12,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: animius-release
+  group: animius-release-${{ github.event_name }}-${{ github.ref_name }}
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
     outputs:
       version: ${{ steps.version.outputs.value }}
@@ -69,7 +69,7 @@ jobs:
   sign:
     needs: build
     if: github.event_name == 'push'
-    runs-on: macos-15
+    runs-on: macos-26
     environment: macos-release
     timeout-minutes: 10
     env:
@@ -123,9 +123,82 @@ jobs:
           retention-days: 3
           overwrite: true
 
+  android:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platforms;android-36 build-tools;35.0.0'
+      - name: Build unsigned Android companion and test the sync protocol
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          bash gradlew --no-daemon -PcompanionVersion="$VERSION" :app:testDebugUnitTest --tests 'com.lanlinju.animius.sync.*' :app:assembleRelease
+          mkdir dist
+          cp app/build/outputs/apk/release/*.apk dist/unsigned.apk
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: android
+          path: dist/unsigned.apk
+          retention-days: 3
+          if-no-files-found: error
+          overwrite: true
+
+  sign-android:
+    if: github.event_name == 'push'
+    needs: [build, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-companion
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: android
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platforms;android-36 build-tools;35.0.0'
+      - name: Sign and verify Android package
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_SIGNING_STORE }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/companion.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$key"
+          unset KEYSTORE
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          output="Animius-$VERSION-android.apk"
+          "$tools/zipalign" -f -P 16 4 unsigned.apk aligned.apk
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias animius-companion --ks-pass env:STORE_PASSWORD --out "$output" aligned.apk
+          unset STORE_PASSWORD
+          "$tools/apksigner" verify --print-certs "$output" | grep -Fi 'SHA-256 digest: 02bffb7eceaa38955b77958b867fa720a9c9dd6393b46917ed5bbca05f38c967'
+          "$tools/aapt" dump badging "$output" > manifest.txt
+          grep -F "package: name='com.kopang0730.animius'" manifest.txt | grep -F "versionName='$VERSION'"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: signed-android
+          path: Animius-*-android.apk
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
   publish:
     if: github.event_name == 'push'
-    needs: [build, sign]
+    needs: [build, sign, sign-android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -133,7 +206,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
-          name: signed-mac
+          pattern: signed-*
+          merge-multiple: true
           path: dist
       - name: Verify uploaded assets before publishing
         env:
@@ -147,14 +221,16 @@ jobs:
           test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           cd dist
           base="Animius-$VERSION-arm64"
-          files=("$base.dmg" "$base.zip" "$base.zip.sig")
+          files=("$base.dmg" "$base.zip" "$base.zip.sig" "Animius-$VERSION-android.apk")
           for file in "${files[@]}"; do test -s "$file"; done
           {
             echo "Mac 首次安装请下载 DMG，适用于 Apple 芯片、macOS 14 及以上版本。应用仅做本地代码签名，尚未经过 Apple 公证。"
             echo
             echo "Mac 1.1 起支持自动下载和签名校验，确认安装后重启。ZIP 和 .sig 供应用内更新使用。"
             echo
-            echo "[使用说明](https://github.com/$GH_REPO/blob/$tag/macos/README.md)"
+            echo "Android 手机请安装 APK。独立包名可与原版并存。两端在「跨端同步」中配对后可同步共同片源的收藏和播放进度。"
+            echo
+            echo "[同步指南](https://github.com/$GH_REPO/blob/$tag/sync/README.md) · [使用说明](https://github.com/$GH_REPO/blob/$tag/macos/README.md)"
             echo
             echo '### SHA-256'
             echo '~~~'

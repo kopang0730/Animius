@@ -21,6 +21,9 @@ interface HistoryDao {
     @Query("SELECT * FROM $HISTORY_TABLE WHERE detail_url =:detailUrl")
     fun getHistoryWithEpisodes(detailUrl: String): Flow<HistoryWithEpisodes>
 
+    @Query("UPDATE $HISTORY_TABLE SET updated_at = :time WHERE history_id = :id")
+    suspend fun played(id: Long, time: Long): Int
+
     @Query("DELETE FROM $HISTORY_TABLE")
     suspend fun deleteAll()
 

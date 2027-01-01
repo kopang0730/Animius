@@ -58,6 +58,7 @@ fun HistoryScreen(
 ) {
     val viewModel: HistoryViewModel = hiltViewModel()
     val historyListState by viewModel.historyList.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(viewModel) { viewModel.sync.sync() }
     var showDeleteAllHistoriesDialog by remember { mutableStateOf(false) }
 
     StateHandler(state = historyListState,
@@ -74,6 +75,7 @@ fun HistoryScreen(
                 BackTopAppBar(
                     title = stringResource(id = R.string.play_history),
                     actions = {
+                        SyncButton(viewModel.sync)
                         DeleteHistoryButton(onClick = { showDeleteAllHistoriesDialog = true })
                     },
                     onBackClick = onBackClick
@@ -157,7 +159,7 @@ fun HistoryItem(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = history.lastEpisodeName,
+                        text = history.lastEpisodeName + if (history.lastPositionMs > 0) " · " + com.lanlinju.animius.sync.playTime(history.lastPositionMs) else "",
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = LOW_CONTENT_ALPHA),
                         style = MaterialTheme.typography.bodySmall,
                     )

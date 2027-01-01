@@ -69,8 +69,15 @@ class WeekViewModel @Inject constructor(
             try {
                 val json = DownloadManager.getHtml(CHECK_UPDATE_ADDRESS)
                 val obj = JSONObject(json)
-                val downloadUpdateUrl =
-                    obj.getJSONArray("assets").getJSONObject(0).getString("browser_download_url")
+                val assets = obj.getJSONArray("assets")
+                val downloadUpdateUrl = com.lanlinju.animius.util.androidUpdate(obj.getString("tag_name"),
+                    (0 until assets.length()).map { assets.getJSONObject(it).getString("browser_download_url") })
+                if (downloadUpdateUrl == null) {
+                    _isUpdateCheckInProgress.value = false
+                    _isUpdateAvailable.value = false
+                    context.toast(R.string.no_new_version)
+                    return@launch
+                }
 
                 this@WeekViewModel.updateDownloadUrl = downloadUpdateUrl
                 this@WeekViewModel.updateDescription = obj.getString("body")

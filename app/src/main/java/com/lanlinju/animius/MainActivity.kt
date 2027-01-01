@@ -1,6 +1,13 @@
 package com.lanlinju.animius
 
 import android.content.Intent
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.lanlinju.animius.sync.LibrarySync
+import javax.inject.Inject
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,8 +32,18 @@ import kotlin.system.exitProcess
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    @Inject lateinit var librarySync: LibrarySync
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    librarySync.sync()
+                    delay(30_000)
+                }
+            }
+        }
         // 设置全局异常捕获处理
         setGlobalExceptionHandler()
 
@@ -101,6 +118,3 @@ private fun App(modifier: Modifier = Modifier) {
         },
     )
 }
-
-
-

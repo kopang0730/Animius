@@ -20,6 +20,15 @@ android {
         versionCode = 36
         versionName = "1.3.5"
 
+        // Companion releases have their own package and signing identity.
+        providers.gradleProperty("companionVersion").orNull?.let { tag ->
+            require(tag.matches(Regex("""(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)""")))
+            val (major, minor, patch) = tag.split('.').map(String::toInt)
+            applicationId = "com.kopang0730.animius"
+            versionName = tag
+            versionCode = major * 10_000 + minor * 100 + patch
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -97,6 +106,8 @@ dependencies {
 
     // navigation component
     implementation(libs.androidx.navigation.compose)
+
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     // jsoup
     implementation(libs.jsoup)

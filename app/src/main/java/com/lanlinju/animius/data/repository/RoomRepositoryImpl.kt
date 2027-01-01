@@ -1,5 +1,7 @@
 package com.lanlinju.animius.data.repository
 
+import androidx.room.withTransaction
+import com.lanlinju.animius.sync.LibrarySync
 import com.lanlinju.animius.data.local.database.AnimeDatabase
 import com.lanlinju.animius.data.local.entity.EpisodeEntity
 import com.lanlinju.animius.domain.model.Download
@@ -17,7 +19,8 @@ import javax.inject.Singleton
 
 @Singleton
 class RoomRepositoryImpl @Inject constructor(
-    private val database: AnimeDatabase
+    private val database: AnimeDatabase,
+    private val sync: LibrarySync
 ) : RoomRepository {
     private val favouriteDao = database.favouriteDao()
     private val historyDao = database.historyDao()
@@ -33,9 +36,10 @@ class RoomRepositoryImpl @Inject constructor(
     override suspend fun addOrRemoveFavourite(favourite: Favourite) {
         val hasFavourite = checkFavourite(favourite.detailUrl).first()
         if (hasFavourite) {
-            favouriteDao.deleteFavouriteByDetailUrl(favourite.detailUrl)
+            removeFavourite(favourite.detailUrl)
         } else {
             favouriteDao.insertFavourite(favourite.toFavouriteEntity())
+            sync.changed()
         }
     }
 
@@ -48,7 +52,11 @@ class RoomRepositoryImpl @Inject constructor(
     }
 
     override suspend fun removeFavourite(detailUrl: String) {
-        favouriteDao.deleteFavouriteByDetailUrl(detailUrl)
+        database.withTransaction {
+            favouriteDao.checkFavourite(detailUrl).first()?.let { sync.rememberDeletion(detailUrl, it.source, true) }
+            favouriteDao.deleteFavouriteByDetailUrl(detailUrl)
+        }
+        sync.changed()
     }
 
     override suspend fun addHistory(history: History) {
@@ -85,7 +93,11 @@ class RoomRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteHistory(detailUrl: String) {
-        historyDao.deleteHistory(detailUrl)
+        database.withTransaction {
+            historyDao.checkHistory(detailUrl).first()?.let { sync.rememberDeletion(detailUrl, it.source, false) }
+            historyDao.deleteHistory(detailUrl)
+        }
+        sync.changed()
     }
 
     override suspend fun updateHistoryDate(detailUrl: String) {
@@ -93,7 +105,13 @@ class RoomRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteAllHistories() {
-        historyDao.deleteAll()
+        database.withTransaction {
+            historyDao.getHistoryWithEpisodes().first().forEach {
+                sync.rememberDeletion(it.history.detailUrl, it.history.source, false)
+            }
+            historyDao.deleteAll()
+        }
+        sync.changed()
     }
 
     override suspend fun getEpisodes(detailUrl: String): Flow<List<Episode>> {
@@ -108,7 +126,11 @@ class RoomRepositoryImpl @Inject constructor(
     }
 
     override suspend fun addEpisode(episode: Episode) {
-        episodeDao.insertEpisode(episode.toEpisodeEntity())
+        database.withTransaction {
+            val entity = episode.toEpisodeEntity()
+            if (historyDao.played(entity.historyId, entity.createdAt) > 0) episodeDao.insertEpisode(entity)
+        }
+        sync.changed()
     }
 
     override suspend fun getDownloads(): Flow<List<Download>> {

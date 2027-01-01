@@ -73,7 +73,7 @@ object AgedmSource : AnimeSource {
     }
 
     override suspend fun getAnimeDetail(detailUrl: String): AnimeDetailBean {
-        val source = DownloadManager.getHtml(detailUrl.toHttps())
+        val source = DownloadManager.getHtml(baseUrl.trimEnd('/') + "/" + java.net.URI(detailUrl).path.trimStart('/'))
         val document = Jsoup.parse(source)
         val videoDetailRight = document.select("div.video_detail_right")
         val title = videoDetailRight.select("h2").text()
@@ -94,7 +94,7 @@ object AgedmSource : AnimeSource {
     }
 
     override suspend fun getVideoData(episodeUrl: String): VideoBean {
-        val source = DownloadManager.getHtml("${baseUrl}/$episodeUrl")
+        val source = DownloadManager.getHtml(baseUrl.trimEnd('/') + "/" + java.net.URI(episodeUrl).path.trimStart('/'))
         val document = Jsoup.parse(source)
         /*val elements = document.select("div.cata_video_item")
         val title = elements.select("h5").text()
@@ -125,7 +125,7 @@ object AgedmSource : AnimeSource {
             e.select("li").forEach { el ->
                 val name = el.text()
                 val url = el.select("a").attr("href")
-                episodes.add(EpisodeBean(name, url))
+                episodes.add(EpisodeBean(name, com.lanlinju.animius.sync.canonical(url, "Agedm", true) ?: url))
             }
             channels[i] = episodes
         }
@@ -145,4 +145,3 @@ object AgedmSource : AnimeSource {
 
     private fun String.toHttps(): String = replace(Regex("^http:"), "https:")
 }
-

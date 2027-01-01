@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import androidx.room.Room
 import com.lanlinju.animius.application.AnimeApplication
 import com.lanlinju.animius.data.local.database.AnimeDatabase
+import com.lanlinju.animius.sync.LibrarySync
 import com.lanlinju.animius.data.repository.RoomRepositoryImpl
 import com.lanlinju.animius.domain.repository.RoomRepository
 import com.lanlinju.animius.util.ANIME_DATABASE
@@ -56,8 +57,8 @@ object AppModule {
 
     @Singleton
     @Provides
-    fun providesRoomRepository(database: AnimeDatabase): RoomRepository {
-        return RoomRepositoryImpl(database)
+    fun providesRoomRepository(database: AnimeDatabase, sync: LibrarySync): RoomRepository {
+        return RoomRepositoryImpl(database, sync)
     }
 
     @Singleton

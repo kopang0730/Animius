@@ -252,6 +252,20 @@ fun AnimeDetailScreen(
                             color = MaterialTheme.colorScheme.inversePrimary
                         )
 
+                        animeDetail.episodes.getOrNull(animeDetail.lastPosition)?.let { latest ->
+                            if (latest.lastPlayPosition > 0) {
+                                androidx.compose.material3.Button(
+                                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                                    onClick = {
+                                        handleEpisodeSelection(animeDetail.lastPosition, latest, animeDetail,
+                                            viewModel, scope, false, onNavigateToVideoPlay)
+                                    }
+                                ) {
+                                    Text("继续观看  ${latest.name}  ·  ${com.lanlinju.animius.sync.playTime(latest.lastPlayPosition)}")
+                                }
+                            }
+                        }
+
                         Box {
                             AnimeEpisodes(
                                 episodes = animeDetail.episodes,

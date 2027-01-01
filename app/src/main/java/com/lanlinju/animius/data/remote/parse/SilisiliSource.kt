@@ -102,7 +102,7 @@ object SilisiliSource : AnimeSource {
     }
 
     override suspend fun getAnimeDetail(detailUrl: String): AnimeDetailBean {
-        val source = getHtml("$baseUrl/$detailUrl")
+        val source = getHtml(baseUrl.trimEnd('/') + "/" + detailUrl.trimStart('/'))
         val document = Jsoup.parse(source)
 
         val title = document.select("h1.entry-title").text().split(" ").first()
@@ -143,7 +143,7 @@ object SilisiliSource : AnimeSource {
 //        val title = document.select("h1 > a").text()
 //        val episodeName = document.select("span.nidname").text()
 //        val episodes = getAnimeEpisodes(document)
-        val videoUrl = getVideoUrl("$baseUrl/$episodeUrl")
+        val videoUrl = getVideoUrl(baseUrl.trimEnd('/') + "/" + episodeUrl.trimStart('/'))
 
         return VideoBean(videoUrl)
     }

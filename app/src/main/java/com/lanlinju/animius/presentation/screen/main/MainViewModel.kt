@@ -87,7 +87,9 @@ class MainViewModel @Inject constructor(
             gitHubRelease = httpClient.get(CHECK_UPDATE_ADDRESS).body<GitHubRelease>()
 
             // 保存更新信息
-            this.updateDownloadUrl = gitHubRelease.assets[0].browserDownloadUrl
+            this.updateDownloadUrl = com.lanlinju.animius.util.androidUpdate(
+                gitHubRelease.tagName, gitHubRelease.assets.map { it.browserDownloadUrl }
+            ) ?: return
             this.updateDescription = gitHubRelease.body
             this.updateVersionName = gitHubRelease.tagName
 

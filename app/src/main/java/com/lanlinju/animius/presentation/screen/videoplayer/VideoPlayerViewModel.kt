@@ -62,6 +62,7 @@ class VideoPlayerViewModel @Inject constructor(
     private var currentEpisodeUrl: String = ""
     private var currentEpisodeIndex: Int = 0
     private var historyId: Long = -1L
+    private var saved: Pair<String, Long>? = null
 
     // 自动连播相关
     private var autoContinuePlayJob: Job? = null
@@ -288,11 +289,14 @@ class VideoPlayerViewModel @Inject constructor(
      * @param currPlayPosition 当前视频的播放位置, 单位：毫秒
      */
     fun saveVideoPosition(currPlayPosition: Long) {
-        // 观看时长少于5秒或本地视频的播放时长不保存
-        if (currPlayPosition < 5_000 || isLocalVideo) return
+        // 播放器切集或尚未就绪时避免写入空进度。
+        if (currPlayPosition < 1_000 || isLocalVideo || historyId <= 0) return
 
         _videoState.value.data?.let { video ->
-            viewModelScope.launch {
+            val checkpoint = video.episodeUrl to currPlayPosition
+            if (saved == checkpoint) return
+            saved = checkpoint
+            viewModelScope.launch(kotlinx.coroutines.NonCancellable) {
                 val episode = Episode(
                     name = video.episodeName,
                     url = video.episodeUrl,

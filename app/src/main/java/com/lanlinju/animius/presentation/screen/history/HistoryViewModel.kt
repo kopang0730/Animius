@@ -13,6 +13,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
+    val sync: com.lanlinju.animius.sync.LibrarySync,
     private val roomRepository: RoomRepository
 ) : ViewModel() {
     private val _historyList: MutableStateFlow<Resource<List<History>>> =

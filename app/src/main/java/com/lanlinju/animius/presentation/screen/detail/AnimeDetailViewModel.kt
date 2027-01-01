@@ -64,7 +64,7 @@ class AnimeDetailViewModel @Inject constructor(
 
     private fun getAnimeDetail(detailUrl: String) {
         viewModelScope.launch {
-            _isFavourite.value = roomRepository.checkFavourite(detailUrl).first()
+            launch { roomRepository.checkFavourite(detailUrl).collect { _isFavourite.value = it } }
             getAnimeDetailUseCase(detailUrl, mode).collect {
                 _animeDetailState.value = it
             }

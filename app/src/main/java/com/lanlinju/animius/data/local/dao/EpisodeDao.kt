@@ -27,6 +27,9 @@ interface EpisodeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEpisode(episode: EpisodeEntity)
 
+    @Query("DELETE FROM $EPISODE_TABLE WHERE history_id = :id AND created_at <= :time")
+    suspend fun clearBefore(id: Long, time: Long)
+
     @Query("DELETE FROM $EPISODE_TABLE")
     suspend fun deleteAll()
 

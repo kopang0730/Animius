@@ -30,7 +30,11 @@ class GetAnimeDetailUseCase @Inject constructor(
                                         emit(Resource.Success(data = resource.data))
                                     } else {
                                         val lastPlayedEpisode = localEpisodes.first()
-                                        val remoteEpisodes = resource.data!!.episodes
+                                        val detail = resource.data!!
+                                        val line = detail.channels.entries.firstOrNull { (_, episodes) ->
+                                            episodes.any { it.url == lastPlayedEpisode.url }
+                                        }
+                                        val remoteEpisodes = line?.value ?: detail.episodes
 
                                         val lastPosition =
                                             remoteEpisodes.indexOfFirst { it.url == lastPlayedEpisode.url }
@@ -47,7 +51,8 @@ class GetAnimeDetailUseCase @Inject constructor(
 
                                         emit(
                                             Resource.Success(
-                                                data = resource.data.copy(
+                                                data = detail.copy(
+                                                    channelIndex = line?.key ?: detail.channelIndex,
                                                     lastPosition = lastPosition.coerceAtLeast(0),
                                                     episodes = episodeList
                                                 )

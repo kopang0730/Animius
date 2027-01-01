@@ -241,6 +241,24 @@ fun VideoPlayScreen(
                 VideoSideSheet(video, playerState, viewModel)
                 RegisterPlaybackStateListener(playerState, viewModel, isAutoContinuePlayEnabled)
 
+                androidx.compose.runtime.LaunchedEffect(video.episodeUrl) {
+                    while (true) {
+                        kotlinx.coroutines.delay(5000)
+                        if (playerState.player.isPlaying) viewModel.saveVideoPosition(playerState.player.currentPosition)
+                    }
+                }
+                DisposableEffect(video.episodeUrl, playerState.player) {
+                    val player = playerState.player
+                    val listener = object : androidx.media3.common.Player.Listener {
+                        override fun onIsPlayingChanged(isPlaying: Boolean) {
+                            if (!isPlaying && player.playbackState == androidx.media3.common.Player.STATE_READY) {
+                                viewModel.saveVideoPosition(player.currentPosition)
+                            }
+                        }
+                    }
+                    player.addListener(listener)
+                    onDispose { player.removeListener(listener) }
+                }
                 // Save video position on dispose
                 DisposableEffect(Unit) {
                     onDispose {

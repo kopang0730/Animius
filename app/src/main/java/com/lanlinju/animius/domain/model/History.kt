@@ -9,6 +9,7 @@ data class History(
     val detailUrl: String,
     val lastEpisodeName: String = "",
     val lastEpisodeUrl: String = "",
+    val lastPositionMs: Long = 0,
     val sourceMode: SourceMode,
     val time: String = "",
     val episodes: List<Episode>
