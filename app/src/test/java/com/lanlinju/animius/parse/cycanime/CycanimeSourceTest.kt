@@ -89,10 +89,7 @@ class CycanimeSourceTest {
         val document = Jsoup.parse(File(homeHtml))
         val homeBeanList = mutableListOf<HomeBean>()
         document.select("div.box-width.wow.fadeInUp")
-            .apply {
-                removeFirst()
-                removeFirst()
-            }
+            .drop(2)
             .forEach { element ->
                 val title = element.select("h4").text()
                 val moreUrl = element.select("a.button").attr("href")

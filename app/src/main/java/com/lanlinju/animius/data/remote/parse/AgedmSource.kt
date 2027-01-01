@@ -36,7 +36,7 @@ object AgedmSource : AnimeSource {
                 element.select("li").forEach { el ->
                     val title = el.select("a").text()
                     val episodeName = el.select("div.title_sub").text()
-                    val url = el.select("a").attr("href")
+                    val url = el.select("a").attr("href").toHttps()
                     dayList.add(AnimeBean(title = title, img = "", url = url, episodeName))
                 }
                 weekMap[index] = dayList
@@ -50,7 +50,7 @@ object AgedmSource : AnimeSource {
         val animeList = mutableListOf<AnimeBean>()
         document.select("div.card").forEach { el ->
             val title = el.select("h5").text()
-            val url = el.select("h5 > a").attr("href")
+            val url = el.select("h5 > a").attr("href").toHttps()
             val imgUrl = el.select("img").attr("data-original")
             animeList.add(AnimeBean(title = title, img = imgUrl, url = url))
         }
@@ -110,7 +110,7 @@ object AgedmSource : AnimeSource {
         val animeList = mutableListOf<AnimeBean>()
         elements.forEach { el ->
             val title = el.select("a").text()
-            val url = el.select("a").attr("href")
+            val url = el.select("a").attr("href").toHttps()
             val imgUrl = el.select("img").attr("data-original")
             val episodeName = el.select("span.video_item--info").text()
             animeList.add(AnimeBean(title = title, img = imgUrl, url = url, episodeName))
