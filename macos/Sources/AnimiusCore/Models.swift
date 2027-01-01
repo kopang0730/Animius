@@ -30,10 +30,13 @@ package struct Details: Sendable {
     /// Match both the episode number in the path and the label. A grouped cut,
     /// special, or different ordering on another line must not silently replace it.
     package func playbackOrder(for selected: Episode) -> [Episode] {
-        let number = selected.id.split(separator: "/").last
+        func number(_ episode: Episode) -> Substring? {
+            episode.id.split(separator: show.source == .giri ? "-" : "/").last
+        }
+        let selectedNumber = number(selected)
         let matches = tracks.compactMap { track -> Episode? in
             guard !track.contains(selected) else { return nil }
-            return track.first { $0.name == selected.name && $0.id.split(separator: "/").last == number }
+            return track.first { $0.name == selected.name && number($0) == selectedNumber }
         }
         return matches.isEmpty ? [selected, selected] : [selected] + matches.prefix(2)
     }

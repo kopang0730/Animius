@@ -7,8 +7,15 @@ struct FilterPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
+            sites
             HStack {
-                row("地区", \.area, browser.provider == .age ? BrowseFilter.ageAreas : BrowseFilter.areas, count: 4)
+                if browser.provider == .giri {
+                    Text("地区").foregroundStyle(Theme.dim).frame(width: 40, alignment: .leading)
+                    Text("日本").fontWeight(.semibold).foregroundStyle(Theme.key)
+                        .padding(.horizontal, 10).frame(height: 28).background(Theme.key.opacity(0.1), in: Capsule())
+                } else {
+                    row("地区", \.area, browser.provider.areas, count: 4)
+                }
                 Spacer(minLength: 0)
                 Button { browser.apply(.japan) } label: {
                     Label("重置", systemImage: "arrow.counterclockwise")
@@ -16,11 +23,34 @@ struct FilterPanel: View {
                 }.buttonStyle(.plain).help("恢复日本地区，不限年份和题材").disabled(browser.filter == .japan)
             }
             row("年份", \.year, BrowseFilter.years, count: max(5, min(10, Int((width - 260) / 62))))
-            row("题材", \.genre, BrowseFilter.genres, count: max(5, min(11, Int((width - 260) / 57))))
+            row("题材", \.genre, browser.provider.genres, count: max(5, min(11, Int((width - 260) / 57))))
         }
+        .font(.system(size: 13))
         .padding(.horizontal, 18).padding(.vertical, 12)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 15))
         .overlay(RoundedRectangle(cornerRadius: 15).stroke(Theme.line))
+    }
+
+    private var sites: some View {
+        HStack(spacing: 5) {
+            Text("片源").foregroundStyle(Theme.dim).frame(width: 40, alignment: .leading)
+            ForEach(Provider.allCases, id: \.self) { source in
+                let active = browser.provider == source
+                Button { browser.changeSource(source) } label: {
+                    HStack(spacing: 4) {
+                        Text(source.rawValue)
+                        if source.playsOnSite { Image(systemName: "arrow.up.right.square").font(.caption) }
+                    }
+                    .fontWeight(active ? .semibold : .medium)
+                    .padding(.horizontal, 10).frame(height: 28)
+                    .foregroundStyle(active ? Color.white : Theme.ink)
+                    .background(active ? Theme.key : .clear, in: Capsule()).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+                    .help(source.rawValue + (source.playsOnSite ? " · 原站播放" : " · 应用内播放"))
+            }
+            Spacer(minLength: 0)
+            Text(browser.provider.playsOnSite ? "原站播放" : "应用内播放").foregroundStyle(Theme.dim).font(.caption)
+        }.lineLimit(1)
     }
 
     private func row(_ name: String, _ key: WritableKeyPath<BrowseFilter, String>, _ values: [String], count: Int) -> some View {

@@ -93,6 +93,7 @@ package final class Library {
     }
 
     private func removed(_ id: String, favorite: Bool) {
+        guard Provider.identify(id).supportsSync else { return }
         let now = milliseconds(Date())
         if favorite { removals.items[id, default: SyncShow()].unstar = now }
         else { removals.items[id, default: SyncShow()].cleared = now }
@@ -105,7 +106,8 @@ package final class Library {
     package func snapshot() throws -> SyncState {
         guard readable, removalsReadable, errorMessage == nil else { throw SyncError.corrupt }
         var result = removals
-        for (id, entry) in entries {
+        // Older peers validate every path in a v1 snapshot. Keep local-only sources outside it.
+        for (id, entry) in entries where entry.show.source.supportsSync {
             var item = SyncShow()
             item.title = entry.show.title
             item.poster = entry.show.poster?.absoluteString ?? ""

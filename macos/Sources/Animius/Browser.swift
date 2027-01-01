@@ -72,6 +72,7 @@ final class Browser {
             return try await catalog.stream(episode)
         }
         playback.player.isMuted = UserDefaults.standard.bool(forKey: "startMuted")
+        filter = provider.adjusted(filter)
     }
 
     private var lastEpisode: Episode? {
@@ -96,11 +97,8 @@ final class Browser {
     func changeSource(_ value: Provider) {
         guard provider != value else { return }
         provider = value
-        let supported = value == .age ? BrowseFilter.ageAreas : BrowseFilter.areas
-        if !filter.area.isEmpty && !supported.contains(filter.area) {
-            filter.area = "日本"
-            filter.save()
-        }
+        filter = value.adjusted(filter)
+        filter.save()
         UserDefaults.standard.set(value.rawValue, forKey: "provider")
         homeJob?.cancel()
         scheduleJob?.cancel()
@@ -182,10 +180,26 @@ final class Browser {
             if section == .search { navigate(.browse) }
             return
         }
+        if text.contains("://") {
+            guard let show = Show.fromLink(text) else {
+                alert = "请粘贴 GiriGiri、AnimeX 或青空次元的 HTTPS 番剧详情链接。"
+                return
+            }
+            query = submitted
+            open(show)
+            return
+        }
         navigate(.search)
         query = text
         submitted = text
         reloadResults()
+    }
+
+    func searchAgain(_ show: Show, on source: Provider) {
+        navigate(.search)
+        query = show.title
+        submitted = show.title
+        if source == provider { reloadResults() } else { changeSource(source) }
     }
 
     func apply(_ value: BrowseFilter) {
@@ -262,7 +276,14 @@ final class Browser {
     }
 
     func play(_ episode: Episode, restart: Bool = false) {
-        guard let details else { return }
+        guard let details, details.episodes.contains(episode) else { return }
+        if details.show.source.playsOnSite {
+            guard let url = details.originalURL(for: episode), NSWorkspace.shared.open(url) else {
+                alert = "无法在浏览器中打开这一集，请重试或换源。"
+                return
+            }
+            return
+        }
         track = details.tracks.firstIndex { $0.contains(episode) } ?? 0
         playback.open(details, episode, fromStart: restart)
     }

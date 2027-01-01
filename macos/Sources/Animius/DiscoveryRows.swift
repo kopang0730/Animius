@@ -58,7 +58,7 @@ struct SearchCard: View {
                     Text(show.summary).font(.system(size: 13)).lineLimit(3).lineSpacing(4).foregroundStyle(Theme.dim)
                     Spacer(minLength: 2)
                     HStack(spacing: 5) {
-                        Text("查看详情").font(.system(size: 13, weight: .medium))
+                        Text(show.source.rawValue + (show.source.playsOnSite ? " · 原站播放" : " · 查看详情")).font(.system(size: 13, weight: .medium))
                         Image(systemName: "chevron.right").font(.caption)
                     }.foregroundStyle(Theme.key)
                 }.padding(.vertical, 5)

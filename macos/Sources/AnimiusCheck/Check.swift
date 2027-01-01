@@ -22,6 +22,8 @@ func check(_ value: Bool, _ name: String) throws {
             try offline(directory)
             try UpdateChecks.offline()
             try SyncChecks.offline(directory)
+            try SourceChecks.offline(directory)
+            if CommandLine.arguments.contains("--check-sources") { try await SourceChecks.live() }
             if CommandLine.arguments.contains("--test-keychain") { try SyncChecks.keychain() }
             if let i = CommandLine.arguments.firstIndex(of: "--sync-peer"), CommandLine.arguments.count > i + 1 {
                 try await SyncChecks.peer(CommandLine.arguments[i + 1], directory: directory)

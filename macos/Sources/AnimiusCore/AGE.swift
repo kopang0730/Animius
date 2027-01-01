@@ -1,17 +1,8 @@
 import Foundation
 import SwiftSoup
 
-package enum Provider: String, CaseIterable, Sendable {
-    case sili = "Silisili"
-    case age = "AGE 动漫"
-}
-
-extension Show {
-    package var source: Provider { id.hasPrefix("/detail/") ? .age : .sili }
-}
-
 package struct Schedule: Sendable {
-    // Both websites use Sunday as index zero.
+    // Use Sunday as index zero.
     package var days = Array(repeating: [Show](), count: 7)
     package var china = Array(repeating: [Show](), count: 7)
 }

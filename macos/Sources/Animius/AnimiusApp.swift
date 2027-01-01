@@ -109,7 +109,7 @@ struct Root: View {
             Spacer()
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.dim)
-                TextField("搜索番剧，按回车确认", text: $model.query)
+                TextField("搜索番剧或粘贴详情链接", text: $model.query)
                     .textFieldStyle(.plain).font(.system(size: 14))
                     .focused($searchFocused)
                     .accessibilityLabel("搜索番剧")
@@ -180,10 +180,14 @@ struct Sidebar: View {
             HStack(spacing: 8) {
                 Image(systemName: "square.stack.3d.up").font(.system(size: 13))
                 Menu {
-                    ForEach(Provider.allCases, id: \.self) { site in
-                        Button { browser.changeSource(site) } label: {
-                            if site == browser.provider { Label(site.rawValue, systemImage: "checkmark") }
-                            else { Text(site.rawValue) }
+                    ForEach([false, true], id: \.self) { web in
+                        SwiftUI.Section(web ? "原站播放" : "应用内播放") {
+                            ForEach(Provider.allCases.filter { $0.playsOnSite == web }, id: \.self) { site in
+                                Button { browser.changeSource(site) } label: {
+                                    if site == browser.provider { Label(site.rawValue, systemImage: "checkmark") }
+                                    else { Text(site.rawValue) }
+                                }
+                            }
                         }
                     }
                 } label: { Text(browser.provider.rawValue).font(.system(size: 13, weight: .medium)) }

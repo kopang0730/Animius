@@ -33,7 +33,16 @@ struct Shelf: View {
             case .browse, .search:
                 VStack(spacing: 18) {
                     FilterPanel(width: width).padding(.horizontal, 28)
-                    results.id(browser.filter).id(browser.submitted)
+                    if let url = browser.provider.originalSearch(browser.submitted) {
+                        HStack {
+                            Text(browser.provider == .giri ? "在日本分类中逐页匹配，原站全站搜索可能需要验证。" : "当前范围为青空次元首页，更多番剧可在原站查找。")
+                            Spacer()
+                            Link(destination: url) {
+                                Label(browser.provider == .giri ? "原站搜索" : "原站筛选", systemImage: "arrow.up.right.square")
+                            }.foregroundStyle(Theme.key)
+                        }.font(.callout).foregroundStyle(Theme.dim).padding(.horizontal, 30)
+                    }
+                    results.id(browser.filter).id(browser.submitted).id(browser.provider)
                 }
             case .favorites:
                 if browser.library.favorites.isEmpty {
@@ -74,7 +83,8 @@ struct Shelf: View {
         } else if browser.hits.isEmpty {
             VStack {
                 Notice(icon: "magnifyingglass", title: browsing ? "未找到符合条件的番剧" : "没有找到「\(browser.submitted)」",
-                       message: "试试将地区、年份或题材改为「全部」。")
+                       message: browser.provider == .giri || browser.provider == .sorani
+                        ? "可在原站找到番剧后，把详情链接粘贴到搜索框。" : "试试放宽筛选条件，或在上方切换片源。")
                 if browser.more {
                     Button("查找下一页") { browser.fetchNext() }.buttonStyle(ActionStyle()).padding(.bottom, 36)
                 }
@@ -156,7 +166,8 @@ private struct Spotlight: View {
                         .onTapGesture { browser.open(current) }
                     HStack(spacing: 10) {
                         Button { browser.open(current, start: true) } label: {
-                            Label(browser.library.entries[current.id]?.latest?.resume ?? 0 > 0 ? "继续观看" : "立即播放", systemImage: "play.fill")
+                            Label(current.source.playsOnSite ? "原站播放" : (browser.library.entries[current.id]?.latest?.resume ?? 0 > 0 ? "继续观看" : "立即播放"),
+                                  systemImage: current.source.playsOnSite ? "arrow.up.right.square" : "play.fill")
                         }.buttonStyle(ActionStyle(primary: true))
                         Button("查看详情") { browser.open(current) }.buttonStyle(ActionStyle())
                     }.padding(.top, 10)
@@ -220,7 +231,10 @@ struct CoverCard: View {
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(hovered ? Theme.key : Theme.line, lineWidth: hovered ? 2 : 1))
                 Text(show.title).font(.system(size: 14, weight: .medium)).lineLimit(1)
                     .foregroundStyle(hovered ? Theme.key : Theme.ink)
-                if !show.subtitle.isEmpty {
+                if browser.section == .favorites {
+                    Text(show.source.rawValue + (show.source.playsOnSite ? " · 原站播放" : ""))
+                        .font(.system(size: 12)).foregroundStyle(Theme.dim).lineLimit(1).padding(.top, -5)
+                } else if !show.subtitle.isEmpty {
                     Text(show.subtitle).font(.system(size: 12)).foregroundStyle(Theme.dim).lineLimit(1).padding(.top, -5)
                 }
             }.contentShape(Rectangle())
@@ -228,7 +242,7 @@ struct CoverCard: View {
         .buttonStyle(.plain).help(show.title).accessibilityLabel(show.title)
         .onHover { hovered = $0 }
         .contextMenu {
-            Button("播放") { browser.open(show, start: true) }
+            Button(show.source.playsOnSite ? "原站播放" : "播放") { browser.open(show, start: true) }
             Button(favorite ? "取消收藏" : "收藏") { browser.library.toggleFavorite(show) }
         }
     }

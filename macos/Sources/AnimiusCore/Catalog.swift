@@ -63,28 +63,33 @@ package struct Catalog: Sendable {
     }
 
     package func schedule(_ source: Provider) async throws -> Schedule {
+        if let site = source.site { return try await site.schedule(session) }
         if source == .age { return try await AGE.schedule(session) }
         return try HTML.schedule(String(decoding: await fetch("/"), as: UTF8.self))
     }
 
     package func home(source: Provider = .sili) async throws -> Home {
+        if let site = source.site { return try await site.home(session) }
         if source == .age { return try await AGE.home(session) }
         return try HTML.home(String(decoding: await fetch("/"), as: UTF8.self))
     }
 
     package func search(_ query: String, page: Int = 1, filter: BrowseFilter = .all, source: Provider = .sili) async throws -> Results {
+        if let site = source.site { return try await site.search(query, page, filter, session) }
         if source == .age { return try await AGE.search(query, page: page, filter: filter, session: session) }
         let data = try await fetch(Self.searchPath(query, page: page, filter: filter))
         return try HTML.search(String(decoding: data, as: UTF8.self), page: page)
     }
 
     package func details(_ show: Show) async throws -> Details {
+        if let site = show.source.site { return try await site.details(show, session) }
         if show.source == .age { return try await AGE.details(show, session) }
         guard let path = Self.path(show.id, episode: false) else { throw SourceError.invalidURL }
         return try HTML.details(String(decoding: await fetch(path), as: UTF8.self), show: show)
     }
 
     package func stream(_ episode: Episode) async throws -> URL {
+        if episode.id.hasPrefix("/playGV") { return try await Giri.stream(episode, session) }
         if episode.id.hasPrefix("/play/") { return try await AGE.stream(episode, session) }
         guard let path = Self.path(episode.id, episode: true) else { throw SourceError.invalidURL }
         return try PlayerResponse.stream(await fetch(path, player: true))

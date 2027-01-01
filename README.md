@@ -13,7 +13,7 @@ Mac 下载 DMG，Android 下载 APK。两端配对后可以同步 Silisili 和 A
 
 [下载 Mac 版](https://github.com/kopang0730/Animius/releases) · [使用与构建说明](macos/README.md) · [维护者发版指南](macos/RELEASE.md)
 
-Mac 版适用于 Apple 芯片和 macOS 14 及以上系统。下载文件名以 `arm64.dmg` 结尾的安装镜像，将 Animius 拖入「应用程序」。当前为本地签名构建，未经 Apple 公证。支持 Silisili 与 AGE 动漫、分类搜索、每周排期、离线下载、弹幕和应用内更新。
+Mac 版适用于 Apple 芯片和 macOS 14 及以上系统。下载文件名以 `arm64.dmg` 结尾的安装镜像，将 Animius 拖入「应用程序」。当前为本地签名构建，未经 Apple 公证。支持分类搜索、每周排期、离线下载、弹幕和应用内更新。Silisili、AGE 动漫和 GiriGiri 可在应用内播放，AnimeX 和青空次元可以在应用内选集，随后用浏览器在原站播放。新增三站的收藏和 GiriGiri 观看进度保存在本机。
 
 ## Android 原版如何下载安装
 
