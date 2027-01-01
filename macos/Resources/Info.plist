@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.kopang0730.Animius</string>
+    <key>CFBundleName</key><string>Animius</string>
+    <key>CFBundleDisplayName</key><string>Animius</string>
+    <key>CFBundleExecutable</key><string>Animius</string>
+    <key>CFBundleIconFile</key><string>Animius.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>CFBundleShortVersionString</key><string>1.2.0</string>
+    <key>CFBundleVersion</key><string>102.0</string>
+    <key>SUPublicEDKey</key><string>5kKjkMDXflngqCkxA1oKDSAvS6ctUXxjn63msGv22Ow=</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>
