@@ -15,6 +15,7 @@ git push origin HEAD:refs/tags/macos-v1.3.1
 - 编译任务不接触发行密钥。签名任务使用仅限 `macos-v*` 标签的 GitHub Environments。Mac 使用 `macos-release` 中的 `ANIMIUS_SIGNING_KEY`，是现有 Sparkle 签名种子的 Base64。Android 使用 `android-companion` 中的 `ANDROID_SIGNING_STORE` 和 `ANDROID_STORE_PASSWORD`，签名别名为 `animius-companion`。请离线保管原密钥和恢复材料。
 - Mac 在 Apple 芯片运行器上打包、验证代码签名并测试升级回滚。独立签名任务用 Node.js 标准 Ed25519 签署 ZIP，按客户端信任的公钥验签。Android 同步版单独编译，用 apksigner 签名并核对证书指纹、包名和版本。
 - 发布任务核对标签指向、四个附件和 GitHub 返回的摘要，确认无误后才公开草稿。已有正式版不会被覆盖。上传中断时可在 Actions 重跑失败任务，保留同一提交的草稿。需要修复已发布版本时请使用更高的版本号。
+- 如果 GitHub 明确报告没有分配到 Mac 运行器，且 Android 已经签名成功，独立的「Retry unavailable Mac runner」会尝试重新排队。最多重试两次。它只读取运行记录和标签状态，没有密钥，不下载或执行构建产物。编译或测试失败、用户取消、标签移动和已有发布都不会触发此重试。
 - 不要向不受信任的人员授予仓库写入或发版权限。修改受信任的工作流或标签规则也会影响签名权限。Apple Developer ID 和公证仍需另行配置。
 - 仓库分叉不会继承任何 Secret。其他维护者必须替换应用公钥、工作流公钥和 Android 证书指纹，并配置自己的 GitHub Environments。
 
