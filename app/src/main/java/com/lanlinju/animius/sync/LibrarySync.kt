@@ -136,7 +136,7 @@ class LibrarySync @Inject constructor(app: Application, private val db: AnimeDat
         removed.save(Json.encodeToString(marks.merge(SyncState(items = mapOf(id to mark)))).toByteArray())
     }
 
-    private suspend fun snapshot(): SyncState {
+    internal suspend fun snapshot(): SyncState {
         val result = mutableMapOf<String, SyncShow>()
         for (f in db.favouriteDao().getAllFavourites().first()) {
             val key = canonical(f.detailUrl, f.source) ?: continue
@@ -154,7 +154,7 @@ class LibrarySync @Inject constructor(app: Application, private val db: AnimeDat
         return SyncState(items = result).merge(removals()).checked()
     }
 
-    private suspend fun apply(local: SyncState, state: SyncState) {
+    internal suspend fun apply(local: SyncState, state: SyncState) {
         val favorites = db.favouriteDao()
         val histories = db.historyDao()
         val episodes = db.episodeDao()
