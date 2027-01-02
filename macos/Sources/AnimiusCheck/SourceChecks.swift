@@ -36,6 +36,13 @@ import AnimiusCore
         <h1>月</h1><a href="/anime/mal/15/episode/01">播放</a><a href="/anime/mal/15/episode/01">第01集</a>
         <a href="/anime/mal/16/episode/02">02</a><a href="/anime/mal/15/episode/..">XX</a>
         """, show: sora)
+        let encoded = "/anime/mal/15/episode/%E7%AC%AC01%E9%9B%86(%E6%9A%82%E7%B9%81)"
+        let special = try Catalog.parseDetails("""
+        <h1>月</h1><a href="\(encoded)">01</a><a href="/anime/mal/15/episode/%2F">invalid</a>
+        """, show: sora)
+        try check(special.episodes.count == 1 && special.episodes[0].name == "第01集(暂繁)" &&
+                  special.originalURL(for: special.episodes[0])?.absoluteString == "https://www.sorani.net" + encoded,
+                  "encoded Sorani episode label and stable path")
         let x = try Catalog.parseDetails("""
         <h1>月</h1><a class="ep-btn" href="/watch/abc_123">第1集</a>
         <a class="ep-btn" href="https://invalid.test/watch/abc">假地址</a>

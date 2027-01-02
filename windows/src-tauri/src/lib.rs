@@ -10,7 +10,7 @@ use std::{io::Write, path::Path, time::Duration};
 
 pub fn client() -> Result<Client> {
     Ok(Client::builder()
-        .user_agent("Animius-Windows/1.4")
+        .user_agent(concat!("Animius-Windows/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(30))

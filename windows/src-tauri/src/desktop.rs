@@ -130,6 +130,7 @@ impl Desktop {
                     if app.get_webview_window("site-player").is_none() { break; }
                     let tx = tx.clone();
                     if window.eval_with_callback(&code, move |raw| {
+                        if raw.len() > 64 { return; }
                         if let Ok(pair) = serde_json::from_str::<[u64; 2]>(&raw) {
                             let _ = tx.try_send(pair);
                         }

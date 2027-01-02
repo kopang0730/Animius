@@ -103,7 +103,11 @@ class LibrarySync @Inject constructor(app: Application, private val db: AnimeDat
                         val initial = db.withTransaction { snapshot() }
                         val incoming = account.exchange(initial, extended) { current == generation }
                         if (current != generation) return@withLock
-                        if (pair != null && !extended) pairing.set(pair)
+                        // Once paired, keep the legacy channel active even if the second request needs a retry.
+                        if (pair != null && !extended) {
+                            pairing.set(pair)
+                            enabled.value = true
+                        }
                         db.withTransaction {
                             val local = snapshot()
                             val merged = local.merge(incoming)

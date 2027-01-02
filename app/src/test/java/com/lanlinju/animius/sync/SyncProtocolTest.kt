@@ -34,6 +34,10 @@ class SyncProtocolTest {
         assertFalse(belongs("/anime/12", "/watch/../login"))
         assertFalse(belongs("/anime/mal/12", "/anime/mal/13/episode/03"))
         assertFalse(belongs("/anime/mal/12", "/anime/mal/12/episode/.."))
+        assertFalse(belongs("/anime/mal/12", "/anime/mal/12/episode/01%2Fbad"))
+        val encoded = "/anime/mal/12/episode/%E7%AC%AC01%E9%9B%86(%E6%9A%82%E7%B9%81)"
+        assertEquals(encoded, canonical(encoded, "Sorani", true))
+        assertEquals("第01集(暂繁)", soraniLabel(encoded))
     }
 
     @Test fun newerRewindAndDeleteWin() {

@@ -8,6 +8,7 @@ import com.lanlinju.animius.data.remote.dto.VideoBean
 import com.lanlinju.animius.sync.belongs
 import com.lanlinju.animius.sync.canonical
 import com.lanlinju.animius.sync.sourceFor
+import com.lanlinju.animius.sync.soraniLabel
 import com.lanlinju.animius.util.SourceMode
 import java.net.URI
 import java.net.URLEncoder
@@ -53,7 +54,7 @@ class SiteSource(private val mode: SourceMode) : AnimeSource {
         val episodes = doc.select(selector).mapNotNull { el ->
             val id = el.attr("href")
             if (!belongs(path, id) || id.length >= 256) return@mapNotNull null
-            val name = if (animeX) el.text().ifBlank { el.attr("title") } else "第${id.substringAfterLast('/')}集"
+            val name = if (animeX) el.text().ifBlank { el.attr("title") } else soraniLabel(id).orEmpty()
             EpisodeBean(name.take(512), id)
         }.distinctBy { it.url }
         return AnimeDetailBean(title.take(1000), poster(image), desc, relatedAnimes = emptyList(), episodes = episodes)

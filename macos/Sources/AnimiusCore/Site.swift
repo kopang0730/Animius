@@ -136,7 +136,7 @@ extension Site {
             try list.compactMap { a -> Episode? in
                 let id = try a.attr("href")
                 guard valid(id, in: item.id), seen.insert(id).inserted else { return nil }
-                let label = provider == .sorani ? "第" + String(id.split(separator: "/").last!) + "集" : try a.text()
+                let label = provider == .sorani ? (SyncState.soraniLabel(id) ?? "") : try a.text()
                 return Episode(id: id, name: label.isEmpty ? "第\(seen.count)集" : label)
             }
         }.filter { !$0.isEmpty }

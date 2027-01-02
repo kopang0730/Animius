@@ -39,7 +39,7 @@ internal fun SitePlayer(video: Video, origin: String, save: (Long) -> Unit, back
     var callback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var position by remember(url) { mutableLongStateOf(video.lastPlayPosition) }
     var edit by remember { mutableStateOf(false) }
-    var active by remember { mutableStateOf(true) }
+    var active by remember(url) { mutableStateOf(true) }
     var input by remember { mutableStateOf("") }
     val web = remember(url) {
         WebView(context).apply {
@@ -85,6 +85,7 @@ internal fun SitePlayer(video: Video, origin: String, save: (Long) -> Unit, back
         while (active) {
             delay(2000)
             if (!edit) web.evaluateJavascript(script) { value ->
+                if (value == null || value == "null" || value.length > 64) return@evaluateJavascript
                 val times = runCatching { JSONArray(value) }.getOrNull()
                 val ms = times?.optLong(0) ?: 0L
                 val duration = times?.optLong(1) ?: 0L

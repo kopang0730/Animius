@@ -48,7 +48,7 @@ package enum Provider: String, CaseIterable, Sendable {
         case .sili, .age: nil
         case .giri: Site(provider: self, host: "bg.girigirilove.com", show: #"/GV[0-9]+/"#, episode: #"/playGV[0-9]+-[0-9]+-[0-9]+/"#)
         case .animeX: Site(provider: self, host: "animex.wang", show: #"/anime/[0-9]+"#, episode: #"/watch/[a-zA-Z0-9_-]+"#)
-        case .sorani: Site(provider: self, host: "www.sorani.net", show: #"/anime/mal/[0-9]+"#, episode: #"/anime/mal/[0-9]+/episode/[a-zA-Z0-9_-][a-zA-Z0-9._-]*"#)
+        case .sorani: Site(provider: self, host: "www.sorani.net", show: #"/anime/mal/[0-9]+"#, episode: #"/anime/mal/[0-9]+/episode/"# + SyncState.soraniSlug)
         }
     }
 
@@ -93,12 +93,12 @@ struct Site: Sendable {
 
     func valid(_ path: String, in parent: String? = nil) -> Bool {
         let pattern = parent == nil ? show : episode
-        guard path.utf8.count < 200, path.range(of: "^" + pattern + #"\z"#, options: .regularExpression) != nil else { return false }
+        guard path.utf8.count < (parent == nil ? 200 : 256), path.range(of: "^" + pattern + #"\z"#, options: .regularExpression) != nil else { return false }
         guard let parent else { return true }
         guard valid(parent) else { return false }
         switch provider {
         case .giri: return path.hasPrefix("/play" + parent.dropFirst().dropLast() + "-")
-        case .sorani: return path.hasPrefix(parent + "/episode/") && ![".", ".."].contains(String(path.split(separator: "/").last ?? ""))
+        case .sorani: return path.hasPrefix(parent + "/episode/") && SyncState.soraniLabel(path) != nil
         case .animeX: return true
         default: return false
         }

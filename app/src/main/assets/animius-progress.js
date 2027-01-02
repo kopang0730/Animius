@@ -27,5 +27,10 @@
   }
   if (!video.played.length || !Number.isFinite(video.currentTime) || video.currentTime < 1 ||
       video.currentTime > video.duration || video.seeking) return null
-  return [Math.round(video.currentTime * 1000), Math.round(video.duration * 1000)]
+  const position = Math.round(video.currentTime * 1000)
+  // A paused tab must not overwrite a manual checkpoint or a newer position from another device.
+  const reported = Symbol.for('animius.lastSample')
+  if (video[reported] === position) return null
+  video[reported] = position
+  return [position, Math.round(video.duration * 1000)]
 })

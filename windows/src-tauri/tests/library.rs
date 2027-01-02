@@ -86,6 +86,11 @@ fn invalid_pairings_and_links() {
     assert!(Account::parse("animius1:localhost:bad").is_err());
     assert!(Site::from_link("https://other.example/detail/123").is_err());
     assert!(!Site::Age.belongs("/detail/123", "/play/1234/1/1"));
+    assert!(!Site::Sorani.belongs("/anime/mal/4", "/anime/mal/4/episode/01%2Fbad"));
+    assert!(Site::Sorani.belongs(
+        "/anime/mal/4",
+        "/anime/mal/4/episode/%E7%AC%AC01%E9%9B%86(%E6%9A%82%E7%B9%81)"
+    ));
     assert!(Site::Giri.belongs("/GV120/", "/playGV120-1-2/"));
     assert!(Site::Sili.belongs("/voddetail/id/", "/vodplay/id/1/1/"));
 }

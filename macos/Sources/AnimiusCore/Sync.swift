@@ -68,6 +68,14 @@ package struct SyncState: Codable, Equatable, Sendable {
         return state
     }
 
+    // Keep the original percent-encoded slug as the ID. Never treat a decoded slash as a segment.
+    static let soraniSlug = #"[a-zA-Z0-9_%()-][a-zA-Z0-9_.%()-]*"#
+    static func soraniLabel(_ key: String) -> String? {
+        guard let raw = key.split(separator: "/").last, let label = String(raw).removingPercentEncoding,
+              label.range(of: #"^[A-Za-z0-9_()（）一-鿿-][A-Za-z0-9_(). （）一-鿿-]*\z"#, options: .regularExpression) != nil else { return nil }
+        return label.hasPrefix("第") ? label : "第\(label)集"
+    }
+
     func validate() throws {
         guard version == 1 else { throw SyncError.corrupt }
         for (path, show) in items {
@@ -82,10 +90,11 @@ package struct SyncState: Codable, Equatable, Sendable {
             else if matches("/voddetail/[a-zA-Z0-9_-]+/") { pattern = "/vodplay/\(id)/[0-9]+/[0-9]+/" }
             else if matches("/GV[0-9]+/") { pattern = "/play\(id)-[0-9]+-[0-9]+/" }
             else if matches("/anime/[0-9]+") { pattern = "/watch/[a-zA-Z0-9_-]+" }
-            else if matches("/anime/mal/[0-9]+") { pattern = path + "/episode/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*" }
+            else if matches("/anime/mal/[0-9]+") { pattern = path + "/episode/" + Self.soraniSlug }
             else { throw SyncError.corrupt }
             for (key, ep) in show.episodes {
                 guard key.count < 256, key.range(of: "^" + pattern + "\\z", options: .regularExpression) != nil,
+                      !path.hasPrefix("/anime/mal/") || Self.soraniLabel(key) != nil,
                       ep.at > 0, ep.name.utf16.count <= 512, (0...864_000_000).contains(ep.position),
                       (0...864_000_000).contains(ep.duration) else { throw SyncError.corrupt }
             }

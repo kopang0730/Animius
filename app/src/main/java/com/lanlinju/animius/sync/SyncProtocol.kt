@@ -55,7 +55,15 @@ private val giriPlay = Regex("/playGV[0-9]+-[0-9]+-[0-9]+/")
 private val animeXDetail = Regex("/anime/[0-9]+")
 private val animeXPlay = Regex("/watch/[a-zA-Z0-9_-]+")
 private val soraniDetail = Regex("/anime/mal/[0-9]+")
-private val soraniPlay = Regex("/anime/mal/[0-9]+/episode/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")
+private val soraniPlay = Regex("/anime/mal/[0-9]+/episode/[a-zA-Z0-9_%()-][a-zA-Z0-9_.%()-]*")
+private val soraniTitle = Regex("[A-Za-z0-9_()（）一-鿿-][A-Za-z0-9_(). （）一-鿿-]*")
+
+fun soraniLabel(key: String): String? {
+    if (!soraniPlay.matches(key)) return null
+    val label = runCatching { URI(key).path.removePrefix(key.substringBeforeLast('/') + "/") }.getOrNull() ?: return null
+    if (!soraniTitle.matches(label)) return null
+    return if (label.startsWith("第")) label else "第" + label + "集"
+}
 
 fun sourceFor(path: String): String? = when {
     siliDetail.matches(path) -> "Silisili"
@@ -68,13 +76,13 @@ fun sourceFor(path: String): String? = when {
 
 // Android AGE detail links may be absolute. The portable ID only contains a validated source path.
 fun canonical(raw: String, source: String, episode: Boolean = false): String? {
-    val path = runCatching { URI(raw).path }.getOrNull()?.let { "/" + it.trim('/') } ?: return null
+    val path = runCatching { if (source == "Sorani") URI(raw).rawPath else URI(raw).path }.getOrNull()?.let { "/" + it.trim('/') } ?: return null
     return when (source) {
         "Silisili" -> "$path/".takeIf { (if (episode) siliPlay else siliDetail).matches(it) }
         "Agedm" -> path.takeIf { (if (episode) agePlay else ageDetail).matches(it) }
         "Girigiri" -> "$path/".takeIf { (if (episode) giriPlay else giriDetail).matches(it) }
         "AnimeX" -> path.takeIf { (if (episode) animeXPlay else animeXDetail).matches(it) }
-        "Sorani" -> path.takeIf { (if (episode) soraniPlay else soraniDetail).matches(it) }
+        "Sorani" -> path.takeIf { if (episode) soraniLabel(it) != null else soraniDetail.matches(it) }
         else -> null
     }
 }
@@ -86,7 +94,7 @@ fun belongs(show: String, episode: String): Boolean {
         "Silisili" -> episode.startsWith("/vodplay/$id/") && siliPlay.matches(episode)
         "Girigiri" -> episode.startsWith("/play$id-") && giriPlay.matches(episode)
         "AnimeX" -> animeXPlay.matches(episode)
-        "Sorani" -> episode.startsWith("$show/episode/") && soraniPlay.matches(episode)
+        "Sorani" -> episode.startsWith("$show/episode/") && soraniLabel(episode) != null
         else -> false
     }
 }

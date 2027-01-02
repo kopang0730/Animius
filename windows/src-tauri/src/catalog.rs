@@ -96,6 +96,23 @@ fn encode(s: &str) -> String {
     percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
 }
 
+fn sorani_label(slug: &str) -> Option<String> {
+    if !re!(r"^[a-zA-Z0-9_%()-][a-zA-Z0-9_.%()-]*$").is_match(slug) {
+        return None;
+    }
+    let name = percent_encoding::percent_decode_str(slug)
+        .decode_utf8()
+        .ok()?;
+    if !re!(r"^[A-Za-z0-9_()（）一-鿿-][A-Za-z0-9_(). （）一-鿿-]*$").is_match(&name) {
+        return None;
+    }
+    Some(if name.starts_with('第') {
+        name.into_owned()
+    } else {
+        format!("第{name}集")
+    })
+}
+
 impl Site {
     pub fn legacy(self) -> bool {
         matches!(self, Self::Sili | Self::Age)
@@ -146,7 +163,8 @@ impl Site {
             Self::AnimeX => re!(r"^/watch/[A-Za-z0-9_-]+$").is_match(ep),
             Self::Sorani => ep
                 .strip_prefix(&format!("{id}/episode/"))
-                .is_some_and(|x| re!(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$").is_match(x)),
+                .and_then(sorani_label)
+                .is_some(),
         }
     }
     fn path(self, raw: &str) -> Option<String> {
@@ -579,7 +597,7 @@ impl Site {
                 }
                 let mut name = text(a);
                 if self == Self::Sorani {
-                    name = format!("第{}集", id.rsplit('/').next().unwrap())
+                    name = sorani_label(id.rsplit('/').next().unwrap()).unwrap_or_default()
                 }
                 if name.is_empty() {
                     name = format!("第{}集", episodes.len() + 1)

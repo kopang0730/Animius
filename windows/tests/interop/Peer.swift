@@ -8,7 +8,7 @@ import Foundation
         library.items[path] = SyncShow(title: "同步测试", star: 10, episodes: [
             episode: SyncPosition(name: "第4集", at: 20, position: 125000, duration: 1400000)
         ])
-        let extra = ["/GV12/": "/playGV12-2-7/", "/anime/12": "/watch/Ab_7", "/anime/mal/12": "/anime/mal/12/episode/07"]
+        let extra = ["/GV12/": "/playGV12-2-7/", "/anime/12": "/watch/Ab_7", "/anime/mal/12": "/anime/mal/12/episode/%E7%AC%AC01%E9%9B%86(%E6%9A%82%E7%B9%81)"]
         for (key, ep) in extra {
             library.items[key] = SyncShow(title: "跨端测试", star: 10, episodes: [
                 ep: SyncPosition(name: "07", at: 22, position: 96500, duration: 1400000)
