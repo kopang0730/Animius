@@ -220,7 +220,17 @@ pub async fn download(
 ) -> Result<()> {
     let s = video.site()?;
     ensure!(video.local(dir).is_none(), "该集已下载");
-    let mut url = s.stream(http, &video.show.id, &video.episode.id).await?;
+    let url = s.stream(http, &video.show.id, &video.episode.id).await?;
+    save_video(http, url, video, dir, progress).await
+}
+
+async fn save_video(
+    http: &Client,
+    mut url: Url,
+    video: &Video,
+    dir: &Path,
+    progress: &AtomicU64,
+) -> Result<()> {
     let ts = url.path().to_lowercase().ends_with(".m3u8");
     let mut parts = vec![];
     if ts {
@@ -256,7 +266,7 @@ pub async fn download(
             downloaded += chunk.len() as u64;
             ensure!(total < 8_000_000_000, "单集下载已超过 8 GB");
             tokio::io::AsyncWriteExt::write_all(&mut writer, &chunk).await?;
-            let percent = if size > 0 { 100 * downloaded / size } else { 0 };
+            let percent = (100 * downloaded).checked_div(size).unwrap_or(0);
             progress.store(
                 (100 * i as u64 + percent) / parts.len() as u64,
                 Ordering::Relaxed,
@@ -311,14 +321,29 @@ impl Playback {
         } else {
             store.resume(&show.id, &episode.id)
         };
+        // HLS demuxing needs access to the playlist's referenced segments.
+        // Keep it disabled for single-file and offline playback.
+        let hls = self
+            .input
+            .split(['?', '#'])
+            .next()
+            .is_some_and(|p| p.to_ascii_lowercase().ends_with(".m3u8"));
         let mut cmd = Command::new(self.player);
         cmd.current_dir(temp.path())
             .args([
                 "--no-config",
                 "--load-scripts=no",
                 "--ytdl=no",
-                "--access-references=no",
+                if hls {
+                    "--access-references=yes"
+                } else {
+                    "--access-references=no"
+                },
+                "--load-unsafe-playlists=no",
+                "--autoload-files=no",
                 "--osc=yes",
+                "--script-opts=osc-hidetimeout=1800,osc-visibility=auto",
+                "--cursor-autohide=1800",
                 "--auto-window-resize=no",
                 "--force-window=immediate",
                 "--script=progress.lua",
@@ -410,6 +435,52 @@ mod tests {
         extract(tmp.path(), &bytes).unwrap();
         assert!(installed(tmp.path()));
     }
+    #[tokio::test]
+    #[ignore = "launched by node tests/worker.mjs"]
+    async fn local_worker_download() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let cert = reqwest::Certificate::from_pem(&std::fs::read(std::env::var("MOCK_CERT")?)?)?;
+        let addr = format!("127.0.0.1:{}", std::env::var("MOCK_PORT")?.parse::<u16>()?).parse()?;
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .https_only(true)
+            .resolve("media.example", addr)
+            .add_root_certificate(cert)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        let video = Video {
+            show: Show {
+                id: "/detail/100".into(),
+                title: "下载".into(),
+                ..Default::default()
+            },
+            episode: Episode {
+                id: "/play/100/1/1".into(),
+                name: "第1集".into(),
+            },
+        };
+        let progress = AtomicU64::new(0);
+        let url = Url::parse("https://media.example/bars.mp4")?;
+        save_video(&http, url.clone(), &video, dir.path(), &progress).await?;
+        assert_eq!(downloads(dir.path())?.len(), 1);
+        assert_eq!(
+            fs::read(video.local(dir.path()).unwrap())?,
+            include_bytes!("../../tests/bars.mp4")
+        );
+        video.remove(dir.path())?;
+        assert!(save_video(
+            &http,
+            url.join("/invalid.mp4")?,
+            &video,
+            dir.path(),
+            &progress
+        )
+        .await
+        .is_err());
+        assert!(video.local(dir.path()).is_none());
+        assert!(downloads(dir.path())?.is_empty());
+        Ok(())
+    }
     #[cfg(windows)]
     #[tokio::test]
     #[ignore = "downloads the pinned Windows player"]
@@ -428,31 +499,33 @@ mod tests {
             id: "/play/123/2/4".into(),
             name: "第4集".into(),
         };
-        store.record(&show, &episode, 2500, 8000).unwrap();
-        let input = fs::canonicalize("../tests/bars.mp4")
-            .unwrap()
-            .to_string_lossy()
-            .trim_start_matches(r"\\?\")
-            .to_owned();
-        let playback = Playback {
-            player,
-            input,
-            video: Video {
-                show: show.clone(),
-                episode: episode.clone(),
-            },
-            speed: 1.5,
-            xml: r#"<i><d p="3.25,1">弹幕测试</d></i>"#.into(),
-            restart: false,
-        };
-        playback.run(&store).unwrap();
-        let state = store.snapshot();
-        let record = &state.items[&show.id].episodes[&episode.id];
-        println!(
-            "mpv position={} duration={}",
-            record.position, record.duration
-        );
-        assert!(record.position > 6000 && record.duration >= 7900);
-        assert_eq!(store.resume(&show.id, &episode.id), 0);
+        for fixture in ["../tests/bars.mp4", "../tests/silent/index.m3u8"] {
+            store.record(&show, &episode, 2500, 8000).unwrap();
+            let input = fs::canonicalize(fixture)
+                .unwrap()
+                .to_string_lossy()
+                .trim_start_matches(r"\\?\")
+                .to_owned();
+            let playback = Playback {
+                player: player.clone(),
+                input,
+                video: Video {
+                    show: show.clone(),
+                    episode: episode.clone(),
+                },
+                speed: 1.5,
+                xml: r#"<i><d p="3.25,1">弹幕测试</d></i>"#.into(),
+                restart: false,
+            };
+            playback.run(&store).unwrap();
+            let state = store.snapshot();
+            let record = &state.items[&show.id].episodes[&episode.id];
+            println!(
+                "mpv {fixture} position={} duration={}",
+                record.position, record.duration
+            );
+            assert!(record.position > 6000 && record.duration >= 7900);
+            assert_eq!(store.resume(&show.id, &episode.id), 0);
+        }
     }
 }

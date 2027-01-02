@@ -868,5 +868,5 @@ fn sili_url(bytes: &[u8]) -> Result<Url> {
         url: String,
     }
     let record: Response = serde_json::from_slice(&json).context(NO_STREAM)?;
-    Ok(Url::parse(&record.url).context(NO_STREAM)?)
+    Url::parse(&record.url).context(NO_STREAM)
 }

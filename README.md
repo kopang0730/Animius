@@ -3,6 +3,12 @@
 一个简洁的播放动漫的App，支持下载，弹幕，多数据源等功能，使用[Jetpack Compose](https://developer.android.com/jetpack?hl=zh-cn)
 进行开发
 
+## Windows、Mac 和 Android
+
+[Windows x64 版本](https://github.com/kopang0730/Animius/releases?q=windows-v) · [Windows 使用与发版](windows/README.md) · [Mac 和 Android 最新版](https://github.com/kopang0730/Animius/releases/latest) · [跨端同步指南](sync/README.md)
+
+Windows 10 / 11 请下载文件名以 `windows-x64-setup.exe` 结尾的安装程序。支持浅色界面、搜索和分类、时间表、选集、mpv 播放、倍速、XML 弹幕、离线下载、收藏、历史和应用内更新。首次播放会下载并校验 mpv。导入同一个配对码后，Windows、Mac 和 Android 同步版共享 Silisili 和 AGE 动漫的收藏、线路、集数与播放位置。
+
 ## Mac 和 Android 同步版
 
 [下载两个客户端](https://github.com/kopang0730/Animius/releases/latest) · [跨端同步指南](sync/README.md) · [标签发版](macos/RELEASE.md)

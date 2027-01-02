@@ -110,6 +110,7 @@ function App() {
     for (const key of ['area', 'year', 'genre'] as const) localStorage.setItem(key, filter[key])
   }, [section, filter, site])
   function go(to: Section) {
+    setMessage('')
     setDetail(undefined)
     setSection(to)
     setQuery('')

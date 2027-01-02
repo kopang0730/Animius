@@ -84,3 +84,48 @@ fn invalid_pairings_and_links() {
     assert!(Site::Giri.belongs("/GV120/", "/playGV120-1-2/"));
     assert!(Site::Sili.belongs("/voddetail/id/", "/vodplay/id/1/1/"));
 }
+
+#[tokio::test]
+#[ignore = "launched by node tests/worker.mjs"]
+async fn local_worker() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let a = Store::load(&dir.path().join("one"))?;
+    let b = Store::load(&dir.path().join("two"))?;
+    let cert = reqwest::Certificate::from_pem(&std::fs::read(std::env::var("MOCK_CERT")?)?)?;
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .https_only(true)
+        .add_root_certificate(cert)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
+    let mut client = account(42);
+    client.host = format!("127.0.0.1:{}", std::env::var("MOCK_PORT")?.parse::<u16>()?);
+    let mut wrong = account(41);
+    wrong.host.clone_from(&client.host);
+    assert!(wrong.exchange(&http, &a).await.is_err());
+    let show = Show {
+        id: "/detail/100".into(),
+        title: "同步测试".into(),
+        ..Default::default()
+    };
+    let ep = Episode {
+        id: "/play/100/2/4".into(),
+        name: "第4集".into(),
+    };
+    a.favorite(show.clone(), true)?;
+    a.record(&show, &ep, 125000, 1440000)?;
+    client.exchange(&http, &a).await?;
+    client.exchange(&http, &b).await?;
+    assert_eq!(b.resume(&show.id, &ep.id), 125000);
+    b.favorite(show.clone(), false)?;
+    b.record(&show, &ep, 24000, 0)?;
+    client.exchange(&http, &b).await?;
+    client.exchange(&http, &a).await?;
+    assert_eq!(a.resume(&show.id, &ep.id), 24000);
+    assert_eq!(a.snapshot().items[&show.id].star, 0);
+    a.forget(show.id.clone())?;
+    client.exchange(&http, &a).await?;
+    client.exchange(&http, &b).await?;
+    assert_eq!(b.resume(&show.id, &ep.id), 0);
+    Ok(())
+}

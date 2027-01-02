@@ -19,6 +19,7 @@ export function useDesktop() {
   const [confirm, setConfirm] = useState<Confirmation>()
   const timer = useRef<number>(0)
   const syncing = useRef(false)
+  const syncAgain = useRef(false)
   const notify = (text: unknown) => {
     setMessage(String(text))
     window.clearTimeout(timer.current)
@@ -27,12 +28,20 @@ export function useDesktop() {
   const loadInfo = () => call<Info>('info').then(setInfo).catch(notify)
   const loadLibrary = () => call<Library>('library').then(setLibrary).catch(notify)
   async function sync() {
-    if (syncing.current || !info?.host) return
+    if (!info?.host) return
+    if (syncing.current) {
+      syncAgain.current = true
+      return
+    }
     syncing.current = true
     setSyncBusy(true)
     setSyncNotice('正在合并收藏和进度…')
     try {
-      setLibrary(await call<Library>('sync'))
+      // A local change can arrive after the network request took its snapshot.
+      do {
+        syncAgain.current = false
+        setLibrary(await call<Library>('sync'))
+      } while (syncAgain.current)
       setSyncNotice('上次同步 · ' + new Date().toLocaleTimeString('zh-CN'))
     } catch (e) {
       setSyncNotice(String(e) + '，稍后自动重试')
@@ -162,7 +171,6 @@ export function useDesktop() {
       setPlaying(undefined)
       void loadInfo()
       await loadLibrary()
-      void sync()
     }
   }
   async function download(video: Video) {

@@ -94,6 +94,9 @@ impl Desktop {
         let version = &app.package_info().version;
         let result = match input {
             Request::Info => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_title(&format!("Animius {version}"));
+                }
                 let host = credentials::read()
                     .and_then(|v| v.map(|c| Account::parse(&c).map(|a| a.host)).transpose());
                 json!({"version":version.to_string(),"host":host.as_ref().ok().and_then(|v|v.as_ref()),

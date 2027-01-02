@@ -1,6 +1,11 @@
 name: Windows client
 on:
   workflow_dispatch:
+    inputs:
+      check_live:
+        description: Test the real public updater with a temporary lower-version build
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['windows/**', '.github/workflows/windows-release.yml']
@@ -13,6 +18,8 @@ concurrency:
 jobs:
   build:
     runs-on: windows-2025
+    env:
+      CHECK_LIVE: ${{ github.event_name == 'workflow_dispatch' && inputs.check_live && 'true' || 'false' }}
     timeout-minutes: 45
     defaults:
       run:
@@ -35,6 +42,7 @@ jobs:
             if ($env:GITHUB_REF_NAME -cnotmatch '^windows-v((?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3}))$') { throw 'Invalid tag' }
             $version = $Matches[1]
           }
+          if ($env:CHECK_LIVE -eq 'true') { $version = '0.0.1' }
           @{ version = $version } | ConvertTo-Json | Set-Content -Encoding utf8 version.json
           "version=$version" >> $env:GITHUB_OUTPUT
           rustup default stable
@@ -44,7 +52,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: windows/package-lock.json
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      - id: cargo-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: |
             ~/.cargo/registry
@@ -57,13 +66,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           npm test
       - name: Build Windows x64 and NSIS installer
-        run: npm run tauri build -- --bundles nsis --config version.json
+        run: |
+          $bundle = 'src-tauri/target/release/bundle'
+          if (Test-Path $bundle) { Remove-Item -Recurse -Force $bundle }
+          npm run tauri build -- --bundles nsis --config version.json
       - name: Test library, credentials, signature handling and mpv playback
         run: |
           Set-Location src-tauri
           cargo test --locked --release --features tauri/custom-protocol --lib --bins --tests
           if ($LASTEXITCODE -ne 0) { exit 1 }
           cargo test --locked --release --features tauri/custom-protocol --lib silent_playback -- --ignored --nocapture
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: steps.cargo-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            windows/src-tauri/target/release
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
       - name: Install, launch, update and verify retained data
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -76,6 +96,7 @@ jobs:
           ./tests/install.ps1 -Installer $installer -Version $env:VERSION
           Remove-Item -Recurse -Force src-tauri/target/release/bundle
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: env.CHECK_LIVE != 'true'
         with:
           name: windows-installer
           path: windows/out/*.exe

@@ -50,7 +50,7 @@ export default function ShowDetails(props: Props) {
   const [speed, setSpeed] = useState(Number(localStorage.getItem('speed')) || 1)
   const [comments, setComments] = useState({ name: '', xml: '' })
   const entry = library.items[show.id]
-  const initial = useRef(entry)
+  const picked = useRef(false)
   const s = siteOf(show.id)
   const inApp = native(s)
   const saved = !!entry?.star
@@ -63,10 +63,7 @@ export default function ShowDetails(props: Props) {
     call<Details>('details', { show })
       .then((d) => {
         if (!active) return
-        const { track, episode } = selectedEpisode(d.tracks, initial.current)
         setData(d)
-        setTrack(track)
-        setEp(episode)
       })
       .catch((e) => {
         if (active) setError(String(e))
@@ -75,8 +72,16 @@ export default function ShowDetails(props: Props) {
       active = false
     }
   }, [show, retry])
+  useEffect(() => {
+    if (!data || picked.current) return
+    const selection = selectedEpisode(data.tracks, entry)
+    setTrack(selection.track)
+    setEp(selection.episode)
+  }, [data, entry])
   const item = data?.show ?? show
   const position = ep && entry?.episodes[ep.id]
+  const completed =
+    !!position?.duration && position.position >= position.duration - Math.min(position.duration * 0.03, 10000)
   const video = ep && { show: item, episode: ep }
   const local = props.downloads.some((v) => v.episode.id === ep?.id)
   const browser = () => call('browser', { video }).catch((e) => props.notify(String(e)))
@@ -89,6 +94,7 @@ export default function ShowDetails(props: Props) {
     props.play(video, speed, comments.xml, restart)
   }
   const pick = (v: Episode) => {
+    picked.current = true
     setEp(v)
     setComments({ name: '', xml: '' })
   }
@@ -153,13 +159,21 @@ export default function ShowDetails(props: Props) {
             <div className="watch row wrap">
               <button className="primary" disabled={props.playing && inApp} onClick={() => launch()}>
                 <Play size={15} fill="currentColor" />
-                {inApp ? (props.playing ? '播放器已打开' : position ? '继续观看' : '播放') : '原站观看'} ·{' '}
-                {ep.name}
-                {position && ' ' + time(position.position)}
+                {inApp
+                  ? props.playing
+                    ? '播放器已打开'
+                    : completed
+                      ? '重新播放'
+                      : position
+                        ? '继续观看'
+                        : '播放'
+                  : '原站观看'}{' '}
+                · {ep.name}
+                {position && !completed && ' ' + time(position.position)}
               </button>
               {inApp && (
                 <>
-                  {position && (
+                  {position && !completed && (
                     <button
                       title="从头播放"
                       aria-label="从头播放"
@@ -191,6 +205,7 @@ export default function ShowDetails(props: Props) {
                       type="file"
                       accept=".xml"
                       onChange={async (e) => {
+                        picked.current = true
                         const file = e.target.files?.[0]
                         if (!file) return
                         if (file.size > 6000000) {
