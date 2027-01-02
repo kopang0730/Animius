@@ -40,7 +40,13 @@ export const siteOf = (id: string): Site =>
           ? 'sorani'
           : 'animex'
 export const native = (s: Site) => s !== 'animex' && s !== 'sorani'
-export const shared = (s: Site) => s === 'sili' || s === 'age'
+
+export function checkpointTime(input: string) {
+  const match = /^(\d{1,5})[:：]([0-5]?\d)$/.exec(input.trim())
+  if (!match) return
+  const seconds = Number(match[1]) * 60 + Number(match[2])
+  return seconds > 0 && seconds <= 864000 ? seconds * 1000 : undefined
+}
 
 export function time(ms: number) {
   const sec = Math.floor(ms / 1000)

@@ -35,7 +35,12 @@ fn protect_local_sources_and_deleted_records() {
             true,
         )
         .unwrap();
-    let shared = store.snapshot().shared();
+    let shared = store.snapshot().partition(false);
+    assert!(store
+        .snapshot()
+        .partition(true)
+        .items
+        .contains_key("/GV12/"));
     assert_eq!(shared.items.len(), 1);
     let peer = account(1);
     let mut envelope = peer.seal(&shared).unwrap();
@@ -114,13 +119,44 @@ async fn local_worker() -> anyhow::Result<()> {
     };
     a.favorite(show.clone(), true)?;
     a.record(&show, &ep, 125000, 1440000)?;
+    let sites = [
+        ("/GV4/", "/playGV4-1-2/"),
+        ("/anime/4", "/watch/a_4"),
+        ("/anime/mal/4", "/anime/mal/4/episode/02"),
+    ];
+    for (path, key) in sites {
+        let extra = Show {
+            id: path.into(),
+            title: "新增".into(),
+            ..Default::default()
+        };
+        a.favorite(extra.clone(), true)?;
+        a.record(
+            &extra,
+            &Episode {
+                id: key.into(),
+                name: "02".into(),
+            },
+            48300,
+            0,
+        )?;
+    }
     client.exchange(&http, &a).await?;
+    assert_eq!(client.pull(&http).await?.0.items.len(), 1);
     client.exchange(&http, &b).await?;
     assert_eq!(b.resume(&show.id, &ep.id), 125000);
+    for (path, key) in sites {
+        assert_eq!(b.resume(path, key), 48300);
+        assert!(b.snapshot().items[path].star > 0);
+        b.forget(path.into())?;
+    }
     b.favorite(show.clone(), false)?;
     b.record(&show, &ep, 24000, 0)?;
     client.exchange(&http, &b).await?;
     client.exchange(&http, &a).await?;
+    for (path, key) in sites {
+        assert_eq!(a.resume(path, key), 0);
+    }
     assert_eq!(a.resume(&show.id, &ep.id), 24000);
     assert_eq!(a.snapshot().items[&show.id].star, 0);
     a.forget(show.id.clone())?;

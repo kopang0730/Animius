@@ -94,21 +94,19 @@ impl Entry {
     }
 }
 impl Library {
-    pub fn validate(&self, shared: bool) -> Result<()> {
+    pub fn validate(&self) -> Result<()> {
         ensure!(self.version == 1, "无法读取此版本的资料库");
         for (path, item) in &self.items {
             let site = Site::identify(path)?;
-            ensure!(!shared || site.sync(), "此片源不支持同步");
             ensure!(
                 item.title.encode_utf16().count() <= 1000
-                    && item.poster.len() <= 4096
+                    && item.poster.encode_utf16().count() <= 4096
                     && item.star.max(item.unstar).max(item.cleared) <= i64::MAX as u64,
                 "无效的收藏记录"
             );
             for (key, p) in &item.episodes {
                 ensure!(
-                    site.native()
-                        && site.belongs(path, key)
+                    site.belongs(path, key)
                         && p.at > 0
                         && p.at <= i64::MAX as u64
                         && p.name.encode_utf16().count() <= 512
@@ -119,13 +117,13 @@ impl Library {
         }
         Ok(())
     }
-    pub fn shared(&self) -> Self {
+    pub fn partition(&self, extended: bool) -> Self {
         Self {
             version: 1,
             items: self
                 .items
                 .iter()
-                .filter(|(k, _)| Site::identify(k).is_ok_and(|s| s.sync()))
+                .filter(|(k, _)| Site::identify(k).is_ok_and(|s| s.legacy() != extended))
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
         }
@@ -150,7 +148,7 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Library::default(),
             Err(e) => return Err(e.into()),
         };
-        library.validate(false)?;
+        library.validate()?;
         Ok(Self {
             path,
             library: Mutex::new(library),
@@ -163,7 +161,7 @@ impl Store {
         let mut guard = self.library.lock().unwrap();
         let mut fresh = guard.clone();
         f(&mut fresh);
-        fresh.validate(false)?;
+        fresh.validate()?;
         if fresh != *guard {
             atomic(&self.path, &serde_json::to_vec(&fresh)?)?;
             *guard = fresh;
@@ -171,7 +169,7 @@ impl Store {
         Ok(())
     }
     pub fn apply(&self, remote: &Library) -> Result<()> {
-        remote.validate(true)?;
+        remote.validate()?;
         self.change(|db| db.merge(remote))
     }
     pub fn favorite(&self, show: Show, yes: bool) -> Result<()> {
@@ -281,7 +279,7 @@ impl Account {
         sha(&[b"animius-auth-v1".as_slice(), &self.secret].concat())
     }
     pub fn seal(&self, lib: &Library) -> Result<Vec<u8>> {
-        lib.validate(true)?;
+        lib.validate()?;
         let bytes = serde_json::to_vec(lib)?;
         ensure!(bytes.len() + 28 <= LIMIT, "资料库超过同步容量");
         let iv = Aes256Gcm::generate_nonce(&mut OsRng);
@@ -298,15 +296,22 @@ impl Account {
             .ok()
             .context("无法验证资料库，请确认配对码")?;
         let result: Library = serde_json::from_slice(&bytes).context("读取同步数据失败")?;
-        result.validate(true)?;
+        result.validate()?;
         Ok(result)
     }
-    fn endpoint(&self) -> String {
-        format!("https://{}/v1/library", self.host)
+    fn endpoint(&self, extended: bool) -> String {
+        format!(
+            "https://{}/v1/{}",
+            self.host,
+            if extended { "extended" } else { "library" }
+        )
     }
     pub async fn pull(&self, http: &Client) -> Result<(Library, String)> {
+        self.pull_part(http, false).await
+    }
+    async fn pull_part(&self, http: &Client, extended: bool) -> Result<(Library, String)> {
         let response = http
-            .get(self.endpoint())
+            .get(self.endpoint(extended))
             .bearer_auth(self.token())
             .send()
             .await
@@ -331,16 +336,21 @@ impl Account {
         } else {
             self.open(&bytes)?
         };
+        ensure!(lib == lib.partition(extended), "同步分区不匹配");
         Ok((lib, tag))
     }
     pub async fn exchange(&self, http: &Client, store: &Store) -> Result<()> {
+        self.exchange_part(http, store, false).await?;
+        self.exchange_part(http, store, true).await
+    }
+    async fn exchange_part(&self, http: &Client, store: &Store, extended: bool) -> Result<()> {
         for _ in 0..3 {
-            let (remote, tag) = self.pull(http).await?;
-            let mut merged = store.snapshot().shared();
+            let (remote, tag) = self.pull_part(http, extended).await?;
+            let mut merged = store.snapshot().partition(extended);
             merged.merge(&remote);
             if merged != remote {
                 let response = http
-                    .put(self.endpoint())
+                    .put(self.endpoint(extended))
                     .bearer_auth(self.token())
                     .header("If-Match", tag)
                     .header("Content-Type", "application/octet-stream")

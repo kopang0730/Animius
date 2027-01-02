@@ -24,6 +24,7 @@ final class Browser {
     let catalog = Catalog()
     let library: Library
     let playback: Playback
+    @ObservationIgnored private var sitePlayer: SitePlayer?
     let downloads: Downloads
     private(set) var provider = Provider(rawValue: UserDefaults.standard.string(forKey: "provider") ?? "") ?? .sili
     var schedule: Schedule?
@@ -266,6 +267,7 @@ final class Browser {
     }
 
     func playDownload(_ download: Download) {
+        sitePlayer?.close()
         guard downloads.local(download.episode) != nil else {
             alert = "下载文件已失效，请重新下载。"
             return
@@ -277,11 +279,15 @@ final class Browser {
 
     func play(_ episode: Episode, restart: Bool = false) {
         guard let details, details.episodes.contains(episode) else { return }
+        sitePlayer?.close()
+        sitePlayer = nil
         if details.show.source.playsOnSite {
-            guard let url = details.originalURL(for: episode), NSWorkspace.shared.open(url) else {
-                alert = "无法在浏览器中打开这一集，请重试或换源。"
+            guard let url = details.originalURL(for: episode) else {
+                alert = "这集的原站链接无效，请重新加载详情。"
                 return
             }
+            playback.stop()
+            sitePlayer = SitePlayer(url: url, library: library, show: details.show, episode: episode, restart: restart)
             return
         }
         track = details.tracks.firstIndex { $0.contains(episode) } ?? 0

@@ -12,6 +12,15 @@ fn main() -> anyhow::Result<()> {
     let temp = tempfile::tempdir()?;
     let store = Store::load(temp.path())?;
     store.apply(&incoming)?;
+    assert_eq!(incoming.partition(true).items.len(), 3);
+    for (path, show) in incoming.partition(true).items {
+        let (key, p) = show.episodes.first_key_value().unwrap();
+        assert_eq!(p.duration, 1400000);
+        assert_eq!(
+            store.resume(&path, key),
+            if show.unstar == 50 { 33000 } else { 96500 }
+        );
+    }
     let age = Show {
         id: "/detail/100".into(),
         title: "同步测试".into(),

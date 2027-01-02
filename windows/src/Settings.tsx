@@ -24,8 +24,7 @@ export function SyncPanel({
       <Cloud size={32} />
       <h2>在 Mac、Android 和 Windows 上接着看</h2>
       <p>
-        同步 Silisili 和 AGE
-        动漫的收藏、线路、集数与播放位置。取消收藏和删除历史也会同步。其他片源的记录和下载文件留在本机。
+        同步 Silisili、AGE、GiriGiri、AnimeX 和青空次元的收藏、集数和播放位置。取消收藏和删除历史也会同步。下载文件留在本机。
       </p>
       {info?.credentialError ? (
         <p role="alert">无法读取配对信息，请检查 Windows 凭据管理器。</p>

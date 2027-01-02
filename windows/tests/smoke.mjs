@@ -35,14 +35,18 @@ try {
         window.calls.push({ op, ...args })
         switch (op) {
           case 'info':
-            return { version: '1.4.0', host: paired ? 'example.org' : null, player: true }
+            return { version: '1.5.0', host: paired ? 'example.org' : null, player: true }
           case 'library':
             return library
           case 'browse':
+            if (input.site === 'animex') return { shows: [{ ...show, id: '/anime/8', title: '网页播放测试' }], more: false }
             return data ? (input.filter.popular ? data.pop : data.japanese) : { shows: [show], more: false }
           case 'schedule':
             return Array.from({ length: 7 }, () => [show])
           case 'details':
+            if (input.show.id === '/anime/8') {
+              return { show: input.show, tracks: [[{id: '/watch/abc_4', name: '04'}]], tags: [] }
+            }
             return input.show.id === show.id
               ? { show, tracks: [[{ id: '/play/123/1/1', name: '第1集' }], [ep]], tags: ['日本', '2024'] }
               : data.detail
@@ -67,6 +71,8 @@ try {
           case 'disconnect':
             paired = false
             return
+          case 'checkpoint':
+            return library
           case 'play':
           case 'install':
             return
@@ -142,7 +148,7 @@ try {
   await btn('下载').click()
   await btn('离线下载').click()
   await btn('离线播放').click()
-  await page.evaluate(() => (window.next = '1.4.1'))
+  await page.evaluate(() => (window.next = '1.5.1'))
   await btn('软件更新').click()
   await btn('检查更新').click()
   await btn('安装并重启').click()
@@ -150,7 +156,18 @@ try {
   assert.equal((await calls('install')).length, 0)
   await btn('安装并重启').click()
   await btn('确认安装').click()
-  assert.equal((await calls('install'))[0].version, '1.4.1')
+  assert.equal((await calls('install'))[0].version, '1.5.1')
+  await btn('番剧分类').click()
+  await btn('AnimeX').click()
+  await page.getByText('网页播放测试').first().click()
+  await btn('记进度').click()
+  await page.getByLabel('观看时间').fill('12:34')
+  await btn('保存').click()
+  const mark = (await calls('checkpoint')).at(-1)
+  assert.equal(mark.video.episode.id, '/watch/abc_4')
+  assert.equal(mark.position, 754000)
+  await page.locator('.watch button.primary').click()
+  assert.equal((await calls('play')).at(-1).video.episode.id, '/watch/abc_4')
   assert.deepEqual(errors, [])
   console.log(
     'UI ok: search / filters / source / saved / schedule / pairing / resume / download / confirm update',

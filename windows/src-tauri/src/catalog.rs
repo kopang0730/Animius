@@ -97,7 +97,7 @@ fn encode(s: &str) -> String {
 }
 
 impl Site {
-    pub fn sync(self) -> bool {
+    pub fn legacy(self) -> bool {
         matches!(self, Self::Sili | Self::Age)
     }
     pub fn native(self) -> bool {

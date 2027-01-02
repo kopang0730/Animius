@@ -15,7 +15,7 @@ import { Poster, Empty, type Shelf } from './Catalog'
 import {
   call,
   native,
-  shared,
+  checkpointTime,
   sites,
   siteOf,
   selectedEpisode,
@@ -31,6 +31,7 @@ type Props = Shelf & {
   show: Show
   close: () => void
   play: (v: Video, speed?: number, xml?: string, restart?: boolean) => void
+  checkpoint: (v: Video, position: number) => void
   download: (v: Video) => void
   search: (name: string) => void
   notify: (msg: string) => void
@@ -47,6 +48,7 @@ export default function ShowDetails(props: Props) {
   const [retry, setRetry] = useState(0)
   const [track, setTrack] = useState(0)
   const [ep, setEp] = useState<Episode>()
+  const [manual, setManual] = useState<string>()
   const [speed, setSpeed] = useState(Number(localStorage.getItem('speed')) || 1)
   const [comments, setComments] = useState({ name: '', xml: '' })
   const entry = library.items[show.id]
@@ -87,15 +89,12 @@ export default function ShowDetails(props: Props) {
   const browser = () => call('browser', { video }).catch((e) => props.notify(String(e)))
   const launch = (restart = false) => {
     if (!video) return
-    if (!inApp) {
-      void browser()
-      return
-    }
     props.play(video, speed, comments.xml, restart)
   }
   const pick = (v: Episode) => {
     picked.current = true
     setEp(v)
+    setManual(undefined)
     setComments({ name: '', xml: '' })
   }
   const setLine = (index: number) => {
@@ -123,7 +122,7 @@ export default function ShowDetails(props: Props) {
             <div className="eyebrow">
               {sites[s]}
               <i />
-              {shared(s) ? '支持同步' : '仅本机收藏'}
+              支持同步
             </div>
             <h2>{item.title || '正在打开番剧'}</h2>
             {data && (
@@ -157,21 +156,13 @@ export default function ShowDetails(props: Props) {
         ) : (
           <>
             <div className="watch row wrap">
-              <button className="primary" disabled={props.playing && inApp} onClick={() => launch()}>
+              <button className="primary" disabled={props.playing} onClick={() => launch()}>
                 <Play size={15} fill="currentColor" />
-                {inApp
-                  ? props.playing
-                    ? '播放器已打开'
-                    : completed
-                      ? '重新播放'
-                      : position
-                        ? '继续观看'
-                        : '播放'
-                  : '原站观看'}{' '}
+                {props.playing ? '播放器已打开' : completed ? '重新播放' : position ? '继续观看' : inApp ? '播放' : '原站观看'}{' '}
                 · {ep.name}
                 {position && !completed && ' ' + time(position.position)}
               </button>
-              {inApp && (
+              {inApp ? (
                 <>
                   {position && !completed && (
                     <button
@@ -229,11 +220,36 @@ export default function ShowDetails(props: Props) {
                     原站
                   </button>
                 </>
+              ) : (
+                <>
+                  <button className="plain" onClick={browser}>
+                    <ExternalLink size={15} />
+                    浏览器
+                  </button>
+                  {manual === undefined ? (
+                    <button className="soft" onClick={() => setManual(position ? time(position.position) : '')}>
+                      记进度
+                    </button>
+                  ) : (
+                    <form className="row" onSubmit={(e) => {
+                      e.preventDefault()
+                      const ms = checkpointTime(manual)
+                      if (!ms || !video) return props.notify('请填写有效时间，例如 12:35')
+                      props.checkpoint(video, ms)
+                      setManual(undefined)
+                    }}>
+                      <input aria-label="观看时间" placeholder="分钟:秒" size={8} autoFocus value={manual}
+                        onChange={(e) => setManual(e.target.value)} />
+                      <button className="soft" type="submit">保存</button>
+                      <button type="button" className="plain" onClick={() => setManual(undefined)}>取消</button>
+                    </form>
+                  )}
+                </>
               )}
             </div>
             <p className="hint">
               {!inApp
-                ? '浏览器将在原站打开所选剧集，进度由原站管理。'
+                ? '原站可能要求登录。无法自动读取时间或用浏览器观看时，可用「记进度」保存本集时间。'
                 : !props.player
                   ? '首次播放会从 GitHub 下载约 33 MB 的 mpv 播放器并校验。'
                   : '双击或按 F 全屏，空格暂停，Esc 退出全屏。弹幕支持导入本集的 XML 文件。'}

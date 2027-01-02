@@ -6,7 +6,7 @@ on:
     inputs:
       version:
         description: 'Build and test only. Version without macos-v'
-        default: '1.4.0'
+        default: '1.5.0'
         required: true
         type: string
 permissions:
@@ -299,15 +299,15 @@ jobs:
           files=("$base.dmg" "$base.zip" "$base.zip.sig" "Animius-$VERSION-android.apk")
           for file in "${files[@]}"; do test -s "$file"; done
           {
-            echo "Mac 可在分类和搜索页切换五个片源，详情页可用同一片名换源搜索。Silisili、AGE 和 GiriGiri 使用内置播放器，AnimeX 和青空次元在浏览器打开所选集。"
+            echo "Mac、Android 和 Windows 支持同步 Silisili、AGE、GiriGiri、AnimeX 和青空次元的收藏与观看进度。已配对的设备直接升级即可，旧版仍可同步原来的两站。"
             echo
-            echo "GiriGiri 在日番分类中逐页匹配，青空次元在首页列表中匹配。也可以在搜索框粘贴新增三站的详情链接。跨端同步继续支持 Silisili 和 AGE，其余来源的收藏保留在本机。"
+            echo "AnimeX 和青空次元在内置网页播放，可能需要登录。原站允许读取时间时可自动记录和续播。在浏览器观看或读不到时间时，请用「记进度」填写分钟和秒。自建服务请先按同步指南升级。"
             echo
             echo "Mac 首次安装请下载 DMG，适用于 Apple 芯片、macOS 14 及以上版本。应用仅做本地代码签名，尚未经过 Apple 公证。"
             echo
             echo "Mac 1.1 起支持自动下载和签名校验，确认安装后重启。ZIP 和 .sig 供应用内更新使用。"
             echo
-            echo "Android 手机请安装 APK。独立包名可与原版并存。两端在「跨端同步」中配对后可同步共同片源的收藏和播放进度。"
+            echo "Android 手机请安装 APK。独立包名可与原版并存。[Windows x64 下载](https://github.com/$GH_REPO/releases?q=windows-v)"
             echo
             echo "换 Mac 或系统用户时，先在原 Mac 的「跨端同步」复制配对码，在新 Mac 选择「导入配对码」→「验证并保存」→「启用本机同步」。"
             echo

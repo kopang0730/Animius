@@ -8,7 +8,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['windows/**', '.github/workflows/windows-release.yml']
+    paths: ['windows/**', 'app/src/main/assets/animius-progress.js', '.github/workflows/windows-release.yml']
     tags: ['windows-v*']
 permissions:
   contents: read
@@ -166,7 +166,8 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
           适用于 Windows 10 / 11 x64。下载安装下方的 `windows-x64-setup.exe`。首次播放时从 GitHub 下载并校验 mpv。
 
-          - 在「跨端同步」导入原 Mac 的配对码，与 macOS 和 Android 同步 Silisili、AGE 的收藏、线路、集数和进度。
+          - 在「跨端同步」导入原 Mac 的配对码，与 macOS 和 Android 同步 Silisili、AGE、GiriGiri、AnimeX 和青空次元的收藏、集数和进度。已配对设备直接升级即可。
+          - AnimeX 和青空次元在内置网页播放，可能需要登录。原站允许读取时间时可自动记录和续播。在浏览器观看或读不到时间时，请用详情页的「记进度」填写分钟和秒。自建服务请先按同步指南升级。
           - 软件会自动检查并下载更新，在你确认后安装。更新包使用独立 Ed25519 签名，安装程序未使用微软 Authenticode 证书。首次安装可能出现 SmartScreen 提示。
           - [使用说明](https://github.com/kopang0730/Animius/blob/main/windows/README.md) · [Mac 和 Android 下载](https://github.com/kopang0730/Animius/releases/latest)
           EOF

@@ -159,6 +159,15 @@ export function useDesktop() {
       },
     })
   }
+  async function checkpoint(video: Video, position: number) {
+    try {
+      setLibrary(await call<Library>('checkpoint', { video, position }))
+      notify('已保存观看进度')
+      void sync()
+    } catch (e) {
+      notify(e)
+    }
+  }
   async function play(video: Video, speed = 1, xml = '', restart = false) {
     if (playing) return
     setPlaying(video)
@@ -202,6 +211,7 @@ export function useDesktop() {
     playing,
     downloading,
     play,
+    checkpoint,
     download,
     files,
     remove,

@@ -71,6 +71,10 @@ enum Request {
         xml: String,
         restart: bool,
     },
+    Checkpoint {
+        video: Video,
+        position: u64,
+    },
     Browser {
         video: Video,
     },
@@ -88,6 +92,60 @@ enum Request {
 }
 
 impl Desktop {
+    async fn play_site(
+        &self,
+        app: &AppHandle,
+        video: &Video,
+        site: Site,
+        restart: bool,
+    ) -> Result<()> {
+        use tauri::{webview::NewWindowResponse, WebviewUrl, WebviewWindowBuilder};
+        let url = format!("{}{}", site.origin(), video.episode.id);
+        let resume = if restart {
+            0
+        } else {
+            self.store.resume(&video.show.id, &video.episode.id)
+        };
+        let code = format!(
+            "{}({}, {})",
+            include_str!("../../../app/src/main/assets/animius-progress.js"),
+            serde_json::to_string(&url)?,
+            resume
+        );
+        // Remote content gets no command privileges. Only accept a bounded numeric pair.
+        let window =
+            WebviewWindowBuilder::new(app, "site-player", WebviewUrl::External(url.parse()?))
+                .title(format!("{} · {}", video.show.title, video.episode.name))
+                .inner_size(1080., 720.)
+                .on_navigation(move |to| to.origin().ascii_serialization() == site.origin())
+                .on_new_window(|_, _| NewWindowResponse::Deny)
+                .disable_drag_drop_handler()
+                .build()?;
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<[u64; 2]>(1);
+        let mut last = resume;
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
+        loop {
+            tokio::select! {
+                _ = tick.tick() => {
+                    if app.get_webview_window("site-player").is_none() { break; }
+                    let tx = tx.clone();
+                    if window.eval_with_callback(&code, move |raw| {
+                        if let Ok(pair) = serde_json::from_str::<[u64; 2]>(&raw) {
+                            let _ = tx.try_send(pair);
+                        }
+                    }).is_err() { break; }
+                }
+                Some([position, duration]) = rx.recv() => {
+                    if position != last && (1000..=duration).contains(&position) && duration <= 864000000 {
+                        self.store.record(&video.show, &video.episode, position, duration)?;
+                        last = position;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     async fn handle(&self, app: AppHandle, input: Request) -> Result<Value> {
         let downloads = self.dir.join("downloads");
         let updates = self.dir.join("updates");
@@ -136,6 +194,15 @@ impl Desktop {
                 credentials::clear()?;
                 Value::Null
             }
+            Request::Checkpoint { video, position } => {
+                ensure!(
+                    !video.site()?.native() && (1000..=864000000).contains(&position),
+                    "时间无效"
+                );
+                self.store
+                    .record(&video.show, &video.episode, position, 0)?;
+                json!(self.store.snapshot())
+            }
             Request::Browser { video } => {
                 let site = video.site()?;
                 open::that(format!("{}{}", site.origin(), video.episode.id))?;
@@ -154,7 +221,10 @@ impl Desktop {
             } => {
                 let _play = self.playing.try_lock().context("请先关闭正在播放的窗口")?;
                 let site = video.site()?;
-                ensure!(site.native(), "请到原站观看");
+                if !site.native() {
+                    self.play_site(&app, &video, site, restart).await?;
+                    return Ok(Value::Null);
+                }
                 let player = media::player(&self.http, self.dir.join("mpv")).await?;
                 let input = if let Some(file) = video.local(&downloads) {
                     file.to_string_lossy().into_owned()
@@ -220,10 +290,14 @@ impl Desktop {
 
 #[tauri::command]
 async fn request(
+    window: tauri::WebviewWindow,
     app: AppHandle,
     state: State<'_, Desktop>,
     input: Request,
 ) -> Result<Value, String> {
+    if window.label() != "main" {
+        return Err("此窗口没有操作权限".to_string());
+    }
     state.handle(app, input).await.map_err(|e| {
         // Never return signed media URLs or HTTP headers to the WebView.
         if e.is::<reqwest::Error>() {
@@ -260,7 +334,9 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.state::<Desktop>().watching.load(Ordering::Acquire) {
+                if window.label() == "main"
+                    && window.state::<Desktop>().watching.load(Ordering::Acquire)
+                {
                     api.prevent_close();
                     let _ = window.minimize();
                 }

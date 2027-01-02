@@ -26,6 +26,7 @@ if [[ -n "${ANIMIUS_VERSION:-}" ]]; then
     plutil -replace CFBundleShortVersionString -string "$ANIMIUS_VERSION" "$app/Contents/Info.plist"
     plutil -replace CFBundleVersion -string "$((major * 100 + minor)).$patch" "$app/Contents/Info.plist"
 fi
+cp ../app/src/main/assets/animius-progress.js "$app/Contents/Resources/"
 cp Resources/SwiftSoup-LICENSE.txt "$app/Contents/Resources/"
 cp ../LICENSE "$app/Contents/Resources/LICENSE.txt"
 swift Scripts/Icon.swift "$staging/Mark.iconset"

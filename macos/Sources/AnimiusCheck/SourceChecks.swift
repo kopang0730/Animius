@@ -52,15 +52,22 @@ import AnimiusCore
         let library = Library(directory: path)
         for item in [show, a, sora] { library.toggleFavorite(item) }
         library.record(show, episode: first, position: 45, duration: 1200)
+        library.record(a, episode: x.episodes[0], position: 101, duration: 1200)
+        library.record(sora, episode: web.episodes[0], position: 102, duration: 1200)
         let peer = Library(directory: directory.appending(path: "existing-peer"))
         peer.toggleFavorite(Show(id: "/detail/2", title: "旧", poster: nil))
         try library.apply(peer.snapshot())
         let loaded = Library(directory: path)
-        try check(try loaded.favorites.count == 4 && loaded.history.first?.latest?.resume == 45 &&
-                  loaded.snapshot() == peer.snapshot(), "local favorites and progress survive v1 sync")
+        try check(try loaded.favorites.count == 4 && loaded.history.count == 3 &&
+                  loaded.snapshot().partition(extended: false) == peer.snapshot(), "legacy partition unchanged")
+        let added = try loaded.snapshot().partition(extended: true)
+        try peer.apply(added)
+        try check(peer.favorites.count == 4 && peer.entries[show.id]?.latest?.resume == 45 &&
+                  peer.entries[a.id]?.latest?.resume == 101 && peer.entries[sora.id]?.latest?.resume == 102, "three added sites resume")
         loaded.clearHistory()
         for item in [show, a, sora] { loaded.toggleFavorite(item) }
-        try check(try loaded.snapshot() == peer.snapshot() && loaded.favorites.count == 1, "local deletions do not enter v1 records")
+        try peer.apply(loaded.snapshot().partition(extended: true))
+        try check(peer.favorites.count == 1 && peer.history.isEmpty, "extended removals survive sync")
     }
 
     static func live() async throws {

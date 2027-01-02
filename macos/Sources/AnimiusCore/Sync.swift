@@ -59,19 +59,34 @@ package struct SyncState: Codable, Equatable, Sendable {
         return result
     }
 
+    package func partition(extended: Bool) -> Self {
+        var state = Self()
+        state.items = items.filter { path, _ in
+            let legacy = path.hasPrefix("/detail/") || path.hasPrefix("/voddetail/")
+            return legacy != extended
+        }
+        return state
+    }
+
     func validate() throws {
         guard version == 1 else { throw SyncError.corrupt }
         for (path, show) in items {
-            let age = path.hasPrefix("/detail/")
-            let pattern = age ? #"^/detail/[0-9]+$"# : #"^/voddetail/[a-zA-Z0-9_-]+/$"#
-            guard path.count < 200, path.range(of: pattern, options: .regularExpression) != nil,
-                  let id = path.split(separator: "/").last, min(show.star, show.unstar, show.cleared) >= 0,
-                  show.title.count <= 1000, show.poster.count <= 4096 else { throw SyncError.corrupt }
-            let prefix = age ? "/play/\(id)/" : "/vodplay/\(id)/"
+            func matches(_ pattern: String) -> Bool {
+                path.range(of: "^" + pattern + "\\z", options: .regularExpression) != nil
+            }
+            guard path.count < 200, let id = path.split(separator: "/").last,
+                  min(show.star, show.unstar, show.cleared) >= 0,
+                  show.title.utf16.count <= 1000, show.poster.utf16.count <= 4096 else { throw SyncError.corrupt }
+            let pattern: String
+            if matches("/detail/[0-9]+") { pattern = "/play/\(id)/[0-9]+/[0-9]+" }
+            else if matches("/voddetail/[a-zA-Z0-9_-]+/") { pattern = "/vodplay/\(id)/[0-9]+/[0-9]+/" }
+            else if matches("/GV[0-9]+/") { pattern = "/play\(id)-[0-9]+-[0-9]+/" }
+            else if matches("/anime/[0-9]+") { pattern = "/watch/[a-zA-Z0-9_-]+" }
+            else if matches("/anime/mal/[0-9]+") { pattern = path + "/episode/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*" }
+            else { throw SyncError.corrupt }
             for (key, ep) in show.episodes {
-                guard key.hasPrefix(prefix), key.count < 256,
-                      String(key.dropFirst(prefix.count)).range(of: age ? #"^\d+/\d+$"# : #"^\d+/\d+/$"#, options: .regularExpression) != nil,
-                      ep.at > 0, ep.name.count <= 512, (0...864_000_000).contains(ep.position),
+                guard key.count < 256, key.range(of: "^" + pattern + "\\z", options: .regularExpression) != nil,
+                      ep.at > 0, ep.name.utf16.count <= 512, (0...864_000_000).contains(ep.position),
                       (0...864_000_000).contains(ep.duration) else { throw SyncError.corrupt }
             }
         }
@@ -120,8 +135,8 @@ package struct SyncAccount: Sendable {
         } catch { throw SyncError.corrupt }
     }
 
-    private func request(body: Data? = nil, matching tag: String? = nil) async throws -> (Data, String) {
-        guard let url = URL(string: "https://\(host)/v1/library") else { throw SyncError.pairing }
+    private func request(extended: Bool, body: Data? = nil, matching tag: String? = nil) async throws -> (Data, String) {
+        guard let url = URL(string: "https://\(host)/v1/\(extended ? "extended" : "library")") else { throw SyncError.pairing }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body, let tag {
@@ -154,20 +169,24 @@ package struct SyncAccount: Sendable {
 
     // Validate only the remote library. Importing a code must never send a local snapshot.
     package func verifyPairing() async throws {
-        let (data, tag) = try await request()
+        let (data, tag) = try await request(extended: false)
         if tag == "\"0\"" && data.isEmpty { return }
-        _ = try open(data)
+        let state = try open(data)
+        guard state == state.partition(extended: false) else { throw SyncError.corrupt }
     }
 
-    package func exchange(_ local: SyncState) async throws -> SyncState {
+    package func exchange(_ state: SyncState, extended: Bool) async throws -> SyncState {
+        try state.validate()
+        let local = state.partition(extended: extended)
         for _ in 0..<3 {
-            let (data, tag) = try await request()
+            let (data, tag) = try await request(extended: extended)
             let remote = try tag == "\"0\"" && data.isEmpty ? SyncState() : open(data)
+            guard remote == remote.partition(extended: extended) else { throw SyncError.corrupt }
             let combined = local.merging(remote)
             if combined == remote { return combined }
             try Task.checkCancellation()
             do {
-                _ = try await request(body: seal(combined), matching: tag)
+                _ = try await request(extended: extended, body: seal(combined), matching: tag)
                 return combined
             } catch SyncError.conflict { continue }
         }

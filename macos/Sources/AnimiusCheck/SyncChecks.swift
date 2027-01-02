@@ -78,10 +78,10 @@ enum SyncChecks {
         } else if mode == "send" {
             library.toggleFavorite(show)
             library.record(show, episode: ep, position: 128.45, duration: 1380)
-            let result = try await account.exchange(library.snapshot())
+            let result = try await account.exchange(library.snapshot(), extended: false)
             try check(result.items[show.id]?.episodes[ep.id]?.position == 128450, "Mac uploaded fixture")
         } else if mode == "receive" {
-            let result = try await account.exchange(SyncState())
+            let result = try await account.exchange(SyncState(), extended: false)
             try library.apply(result)
             let last = library.history.first?.latest
             try check(library.favorites.map(\.id) == ["/detail/123"] && last?.episode.id == ep.id &&

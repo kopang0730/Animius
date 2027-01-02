@@ -71,6 +71,7 @@ function App() {
     playing,
     downloading,
     play,
+    checkpoint,
     download,
     files,
     remove,
@@ -341,7 +342,7 @@ function App() {
           key={detail.id}
           show={detail}
           {...shelf}
-          {...{ play, download, notify, toast }}
+          {...{ play, checkpoint, download, notify, toast }}
           search={find}
           close={() => setDetail(undefined)}
           player={!!info?.player}

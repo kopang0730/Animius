@@ -32,25 +32,21 @@ struct DetailPane: View {
                 .shadow(color: .black.opacity(0.15), radius: 10, y: 6)
             VStack(alignment: .leading, spacing: 13) {
                 Text(show.title).font(.system(size: 27, weight: .bold)).textSelection(.enabled)
-                if !data.tags.isEmpty || !show.source.supportsSync {
-                    Text(([show.source.rawValue] + data.tags.prefix(7)).joined(separator: "  ·  ")).font(.system(size: 13, weight: .medium))
+                Text(([show.source.rawValue] + data.tags.prefix(7)).joined(separator: "  ·  ")).font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Theme.ink.opacity(0.79)).lineLimit(2)
-                }
                 if !show.summary.isEmpty {
                     Text(show.summary).font(.system(size: 13)).lineSpacing(5).foregroundStyle(Theme.ink.opacity(0.79))
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
                 if show.source.playsOnSite {
-                    Label("选集后在浏览器中打开，可能需要登录。收藏留在本机，进度由原站管理。", systemImage: "arrow.up.right.square")
+                    Label("原站可能要求登录。无法自动读取时间时，可在播放窗口手动记进度。", systemImage: "arrow.up.right.square")
                         .font(.callout).foregroundStyle(Theme.dim)
-                } else if !show.source.supportsSync {
-                    Text("收藏和观看进度仅保存在这台 Mac。").font(.callout).foregroundStyle(Theme.dim)
                 }
                 HStack(spacing: 10) {
                     if let ep = browser.playTarget {
                         Button { browser.play(ep) } label: {
                             let resume = last?.episode.id == ep.id && (last?.resume ?? 0) > 0
-                            Label(show.source.playsOnSite ? "原站播放 \(ep.name)" : (resume ? "继续 \(ep.name)" : "播放 \(ep.name)"),
+                            Label(resume ? "继续 \(ep.name)" : "播放 \(ep.name)",
                                   systemImage: show.source.playsOnSite ? "arrow.up.right.square" : "play.fill")
                                 .lineLimit(1)
                         }.buttonStyle(ActionStyle(primary: true))
@@ -171,6 +167,10 @@ struct Episodes: View {
                         .contextMenu {
                             if browser.details?.show.source.playsOnSite == true {
                                 Button("原站播放") { browser.play(episode) }
+                                Button("从头播放") { browser.play(episode, restart: true) }
+                                if let url = browser.details?.originalURL(for: episode) {
+                                    Link("用浏览器打开", destination: url)
+                                }
                             } else if let show = browser.details?.show {
                                 Button("从头播放") { browser.play(episode, restart: true) }
                                 Button("下载 " + episode.name) { browser.downloads.enqueue(show, episode) }

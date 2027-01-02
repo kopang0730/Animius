@@ -8,7 +8,6 @@ package enum Provider: String, CaseIterable, Sendable {
     case sorani = "青空次元"
 
     package var playsOnSite: Bool { self == .animeX || self == .sorani }
-    package var supportsSync: Bool { self == .age || self == .sili }
 
     package var areas: [String] {
         switch self {
@@ -49,7 +48,7 @@ package enum Provider: String, CaseIterable, Sendable {
         case .sili, .age: nil
         case .giri: Site(provider: self, host: "bg.girigirilove.com", show: #"/GV[0-9]+/"#, episode: #"/playGV[0-9]+-[0-9]+-[0-9]+/"#)
         case .animeX: Site(provider: self, host: "animex.wang", show: #"/anime/[0-9]+"#, episode: #"/watch/[a-zA-Z0-9_-]+"#)
-        case .sorani: Site(provider: self, host: "www.sorani.net", show: #"/anime/mal/[0-9]+"#, episode: #"/anime/mal/[0-9]+/episode/[a-zA-Z0-9._-]+"#)
+        case .sorani: Site(provider: self, host: "www.sorani.net", show: #"/anime/mal/[0-9]+"#, episode: #"/anime/mal/[0-9]+/episode/[a-zA-Z0-9_-][a-zA-Z0-9._-]*"#)
         }
     }
 

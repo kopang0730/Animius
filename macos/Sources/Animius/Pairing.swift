@@ -87,9 +87,11 @@ final class LibrarySync {
             repeat {
                 pending = false
                 do {
-                    let result = try await account.exchange(library.snapshot())
-                    try Task.checkCancellation()
-                    try library.apply(result)
+                    for extended in [false, true] {
+                        let result = try await account.exchange(library.snapshot(), extended: extended)
+                        try Task.checkCancellation()
+                        try library.apply(result)
+                    }
                     status = "上次同步 " + Date.now.formatted(date: .omitted, time: .standard)
                 } catch {
                     guard !Task.isCancelled else { return }
@@ -142,7 +144,7 @@ struct PairingSheet: View {
                 Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             Text("在 Mac 和 Android 之间接着看").font(.headline)
-            Text("配对后，Silisili 和 AGE 的收藏、线路、集数和播放进度会自动合并。取消收藏、删除历史也会同步。其他片源的收藏、进度和下载只留在本机。")
+            Text("配对后，Silisili、AGE、GiriGiri、AnimeX 和青空次元的收藏、集数和观看进度会同步到 Mac、Windows 和 Android。取消收藏和删除历史也会同步。下载文件留在本机。")
                 .foregroundStyle(Theme.dim).fixedSize(horizontal: false, vertical: true)
             if let account = sync.account, sync.enabled {
                 Text("在 Android 打开「时间表」→ 时钟图标 →「播放记录」→ 云朵图标 →「扫描 Mac 配对码」，核对服务地址后点「配对并合并」。")

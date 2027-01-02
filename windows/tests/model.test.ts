@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { libraryShows, selectedEpisode, siteOf, shared, syncHost, time } from '../src/model'
+import { libraryShows, selectedEpisode, siteOf, checkpointTime, syncHost, time } from '../src/model'
 const tracks = [
   [{ id: '/play/123/1/4', name: '第4集' }],
   [
@@ -27,10 +27,13 @@ describe('resume', () => {
     expect(libraryShows(library, true)).toHaveLength(0)
     expect(libraryShows(library, false)[0].note).toBe('第4集 · 00:24')
   })
-  it('limits sharing to the two interoperable sources', () => {
+  it('keeps the five source IDs distinct and accepts valid playback times', () => {
     expect(
-      ['/detail/1', '/voddetail/abc/', '/GV20/', '/anime/10', '/anime/mal/11'].map((id) => shared(siteOf(id))),
-    ).toEqual([true, true, false, false, false])
+      ['/detail/1', '/voddetail/abc/', '/GV20/', '/anime/10', '/anime/mal/11'].map(siteOf),
+    ).toEqual(['age', 'sili', 'giri', 'animex', 'sorani'])
+    expect(checkpointTime('12:34')).toBe(754000)
+    expect(checkpointTime('81：01')).toBe(4861000)
+    for (const bad of ['02:60', '-1:03', '00:00', '99999:12', '1']) expect(checkpointTime(bad)).toBeUndefined()
     expect(syncHost('incomplete')).toBeUndefined()
   })
 })
