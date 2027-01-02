@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    paths-ignore: ['macos/**', 'sync/**', '**/*.md', '.github/workflows/macos-release.yml']
+    paths-ignore: ['macos/**', 'windows/**', '.github/workflows/windows-release.yml', 'sync/**', '**/*.md', '.github/workflows/macos-release.yml']
     branches:
       - 'main'
       - 'feat-compat-tv'

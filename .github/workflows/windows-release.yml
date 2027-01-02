@@ -1,0 +1,141 @@
+name: Windows client
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['windows/**', '.github/workflows/windows-release.yml']
+    tags: ['windows-v*']
+permissions:
+  contents: read
+concurrency:
+  group: animius-windows-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: windows
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check main ancestry and set version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            git merge-base --is-ancestor HEAD origin/main
+            if ($LASTEXITCODE -ne 0) { throw 'Only commits on main can be released' }
+            if ($env:GITHUB_REF_NAME -cnotmatch '^windows-v((?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3})\.(?:0|[1-9]\d{0,3}))$') { throw 'Invalid tag' }
+            $version = $Matches[1]
+          }
+          @{ version = $version } | ConvertTo-Json | Set-Content -Encoding utf8 version.json
+          "version=$version" >> $env:GITHUB_OUTPUT
+          rustup default stable
+          rustc -V
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            windows/src-tauri/target/release
+          key: animius-win-x64-v1-${{ hashFiles('windows/src-tauri/Cargo.lock') }}
+      - name: Frontend tests
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          npm test
+      - name: Build Windows x64 and NSIS installer
+        run: npm run tauri build -- --bundles nsis --config version.json
+      - name: Test library, credentials, signature handling and mpv playback
+        run: |
+          Set-Location src-tauri
+          cargo test --locked --release --features tauri/custom-protocol --lib --bins --tests
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --locked --release --features tauri/custom-protocol --lib silent_playback -- --ignored --nocapture
+      - name: Install, launch, update and verify retained data
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $setups = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if ($setups.Count -ne 1) { throw 'Expected one installer' }
+          New-Item -ItemType Directory -Path out
+          $installer = Join-Path $PWD "out/Animius-$env:VERSION-windows-x64-setup.exe"
+          Copy-Item $setups[0].FullName $installer
+          ./tests/install.ps1 -Installer $installer -Version $env:VERSION
+          Remove-Item -Recurse -Force src-tauri/target/release/bundle
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: windows-installer
+          path: windows/out/*.exe
+          if-no-files-found: error
+          retention-days: 7
+  sign:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/windows-v')
+    environment: windows-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-installer
+          path: out
+      - name: Sign tested installer using dedicated Ed25519 key
+        working-directory: out
+        env:
+          WINDOWS_UPDATE_SEED: ${{ secrets.WINDOWS_UPDATE_SEED }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: node ../windows/tests/sign.mjs "$VERSION" ../windows/src-tauri/update.pub
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: signed-windows
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: signed-windows
+          path: out
+      - name: Publish Windows assets without changing the Mac and Android latest release
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          exe="Animius-$VERSION-windows-x64-setup.exe"
+          test -s "$exe.sig"
+          sha256sum -c SHA256SUMS.txt
+          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
+          适用于 Windows 10 / 11 x64。下载安装下方的 `windows-x64-setup.exe`。首次播放时从 GitHub 下载并校验 mpv。
+
+          - 在「跨端同步」导入原 Mac 的配对码，与 macOS 和 Android 同步 Silisili、AGE 的收藏、线路、集数和进度。
+          - 软件会自动检查并下载更新，在你确认后安装。更新包使用独立 Ed25519 签名，安装程序未使用微软 Authenticode 证书。首次安装可能出现 SmartScreen 提示。
+          - [使用说明](https://github.com/kopang0730/Animius/blob/main/windows/README.md) · [Mac 和 Android 下载](https://github.com/kopang0730/Animius/releases/latest)
+          EOF
+          gh release create "$GITHUB_REF_NAME" "$exe" "$exe.sig" SHA256SUMS.txt \
+            -R "$GITHUB_REPOSITORY" --verify-tag --draft --latest=false \
+            --title "Animius $VERSION · Windows x64" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false --latest=false
