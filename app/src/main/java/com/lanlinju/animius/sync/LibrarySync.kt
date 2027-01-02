@@ -99,14 +99,16 @@ class LibrarySync @Inject constructor(app: Application, private val db: AnimeDat
                 status.value = "正在同步…"
                 try {
                     val account = pair?.let(::SyncAccount) ?: pairing.read()
-                    val initial = db.withTransaction { snapshot() }
-                    val incoming = account.exchange(initial) { current == generation }
-                    if (current != generation) return@withLock
-                    if (pair != null) pairing.set(pair)
-                    db.withTransaction {
-                        val local = snapshot()
-                        val merged = local.merge(incoming)
-                        if (current == generation && local != merged) apply(local, merged)
+                    for (extended in listOf(false, true)) {
+                        val initial = db.withTransaction { snapshot() }
+                        val incoming = account.exchange(initial, extended) { current == generation }
+                        if (current != generation) return@withLock
+                        if (pair != null && !extended) pairing.set(pair)
+                        db.withTransaction {
+                            val local = snapshot()
+                            val merged = local.merge(incoming)
+                            if (current == generation && local != merged) apply(local, merged)
+                        }
                     }
                     if (current != generation) return@withLock
                     enabled.value = true
@@ -165,7 +167,7 @@ class LibrarySync @Inject constructor(app: Application, private val db: AnimeDat
             if (show.unstar > 0 || show.cleared > 0) marks[key] = SyncShow(unstar = show.unstar, cleared = show.cleared)
             if (local.items[key] == show) continue
             val age = key.startsWith("/detail/")
-            val source = if (age) "Agedm" else "Silisili"
+            val source = requireNotNull(sourceFor(key))
             val fav = allFavorites[key]
             val existing = allHistories[key]
             val detail = existing?.history?.detailUrl ?: fav?.detailUrl ?: if (age) "https://www.agedm.io$key" else key

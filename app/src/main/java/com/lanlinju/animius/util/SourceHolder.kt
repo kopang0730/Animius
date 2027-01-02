@@ -5,6 +5,7 @@ import com.lanlinju.animius.data.remote.parse.AgedmSource
 import com.lanlinju.animius.data.remote.parse.AnimeSource
 import com.lanlinju.animius.data.remote.parse.CycanimeSource
 import com.lanlinju.animius.data.remote.parse.GirigiriSource
+import com.lanlinju.animius.data.remote.parse.SiteSource
 import com.lanlinju.animius.data.remote.parse.GogoanimeSource
 import com.lanlinju.animius.data.remote.parse.GugufanSource
 import com.lanlinju.animius.data.remote.parse.MxdmSource
@@ -68,6 +69,7 @@ object SourceHolder {
             SourceMode.Agedm -> AgedmSource
 //            SourceMode.Anfuns -> AnfunsSource
             SourceMode.Girigiri -> GirigiriSource
+            SourceMode.AnimeX, SourceMode.Sorani -> SiteSource(mode)
             SourceMode.Nyafun -> NyafunSource
             SourceMode.Cycanime -> CycanimeSource
             SourceMode.Gogoanime -> GogoanimeSource
@@ -91,5 +93,14 @@ enum class SourceMode {
 
     //    Anfuns,
     Gogoanime,
-    Yhdm
+    Yhdm,
+    AnimeX,
+    Sorani;
+
+    val playsOnSite get() = this == AnimeX || this == Sorani
+    val siteOrigin get() = when (this) {
+        AnimeX -> "https://animex.wang"
+        Sorani -> "https://www.sorani.net"
+        else -> null
+    }
 }

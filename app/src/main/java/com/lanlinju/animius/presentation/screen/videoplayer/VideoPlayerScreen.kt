@@ -188,6 +188,11 @@ fun VideoPlayScreen(
     ) { resource ->
         resource.data?.let { video ->
 
+            val origin = viewModel.siteOrigin
+            if (origin != null) {
+                SitePlayer(video, origin, viewModel::saveVideoPosition, onBackClick)
+                return@let
+            }
             val playerState = rememberVideoPlayerState(isAutoOrientation = isAutoOrientation)
 
             Box(

@@ -57,6 +57,7 @@ class VideoPlayerViewModel @Inject constructor(
     // 判断是否为本地视频
     private var isLocalVideo = false
     private var mode: SourceMode? = null
+    val siteOrigin get() = if (isLocalVideo) null else mode?.siteOrigin
 
     // 当前集数的URL和历史记录ID
     private var currentEpisodeUrl: String = ""
@@ -103,7 +104,7 @@ class VideoPlayerViewModel @Inject constructor(
                                 _videoState.value = Resource.Success(it)
 
                                 // 获取弹幕会话
-                                fetchDanmakuSession()
+                                if (siteOrigin == null) fetchDanmakuSession()
                             }
                         }
                         .onError {
@@ -178,7 +179,7 @@ class VideoPlayerViewModel @Inject constructor(
                         }
                     )
 
-                    fetchDanmakuSession() // 视频加载成功后获取弹幕
+                    if (siteOrigin == null) fetchDanmakuSession() // 视频加载成功后获取弹幕
                 }
                 .onError {
                     _videoState.value = Resource.Error(it)

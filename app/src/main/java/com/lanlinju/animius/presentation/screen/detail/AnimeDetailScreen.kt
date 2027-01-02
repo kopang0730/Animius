@@ -203,6 +203,7 @@ fun AnimeDetailScreen(
 
                     TopAppBar(
                         detailUrl = viewModel.detailUrl,
+                        mode = viewModel.mode,
                         onBackClick = onBackClick,
                         onDownloadClick = { showDownloadBottomSheet = true }
                     )
@@ -409,6 +410,7 @@ fun AnimeDetailScreen(
 @Composable
 private fun TopAppBar(
     detailUrl: String = "",
+    mode: SourceMode,
     onBackClick: () -> Unit,
     onDownloadClick: () -> Unit,
 ) {
@@ -438,7 +440,7 @@ private fun TopAppBar(
                     expanded = expanded,
                     onDismissRequest = { expanded = false }
                 ) {
-                    DropdownMenuItem(
+                    if (!mode.playsOnSite) DropdownMenuItem(
                         text = { Text(stringResource(id = R.string.download)) },
                         onClick = {
                             expanded = false
@@ -461,7 +463,7 @@ private fun TopAppBar(
                             expanded = false
                             // gogoanime 的detailUrl包含域名地址，其他的不包含，所以需要判断一下
                             val url =
-                                if (detailUrl.contains("http")) detailUrl else "${SourceHolder.currentSource.baseUrl}$detailUrl"
+                                if (detailUrl.contains("http")) detailUrl else "${SourceHolder.getSource(mode).baseUrl}$detailUrl"
                             uriHandler.openUri(url)
                         },
                         leadingIcon = {

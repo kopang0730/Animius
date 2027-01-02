@@ -17,7 +17,7 @@ test("only the provisioned library may be read or conditionally replaced", async
       return { first: () => stmt.get(...values), run: () => ({ meta: stmt.run(...values) }) }
     } }
   } }
-  const send = (token, body, rev) => worker.fetch(new Request("https://localhost/v1/library", {
+  const send = (token, body, rev, part = "library") => worker.fetch(new Request("https://localhost/v1/" + part, {
     method: body ? "PUT" : "GET", headers: { Authorization: "Bearer " + token,
       [body ? "If-Match" : "If-None-Match"]: rev ?? "" }, body
   }), { DB })
@@ -32,5 +32,22 @@ test("only the provisioned library may be read or conditionally replaced", async
   assert.deepEqual(results.map(r => r.status).sort(), [204, 412])
   assert.equal((await send(auth, null, '"1"')).status, 304)
   assert.deepEqual(Buffer.from(await (await send(auth)).arrayBuffer()), bytes)
+  const extension = (token, data, tag) => send(token, data, tag, "extended")
+  assert.equal((await extension("0".repeat(64))).status, 401)
+  assert.equal((await extension("0".repeat(64), bytes, '"0"')).status, 412)
+  assert.equal((await extension(auth)).headers.get("ETag"), '"0"')
+  const extra = randomBytes(156)
+  const inserts = await Promise.all([extension(auth, extra, '"0"'), extension(auth, extra, '"0"')])
+  assert.deepEqual(inserts.map(r => r.status).sort(), [204, 412])
+  assert.equal((await extension(auth, null, '"1"')).status, 304)
+  assert.deepEqual(Buffer.from(await (await extension(auth)).arrayBuffer()), extra)
+  assert.equal((await extension(auth, extra, '"1"')).status, 204)
+  assert.equal((await extension(auth, bytes, '"1"')).status, 412)
+  assert.deepEqual(Buffer.from(await (await send(auth)).arrayBuffer()), bytes)
+  assert.equal((await send(auth, randomBytes(120), '"1"')).status, 204)
+  assert.deepEqual(Buffer.from(await (await extension(auth)).arrayBuffer()), extra)
+  database.exec("DELETE FROM libraries")
+  assert.equal((await extension(auth)).status, 401)
+  assert.equal(database.prepare("SELECT count(*) AS n FROM library_extensions").get().n, 0)
   database.close()
 })

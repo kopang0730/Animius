@@ -35,7 +35,7 @@ fun SyncButton(sync: LibrarySync) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(status, color = MaterialTheme.colorScheme.primary)
-                Text("同步 Silisili 和 AGE 的收藏、集数与播放进度。两端的取消收藏、删除历史也会同步。")
+                Text("在 Mac、Windows 和 Android 间同步 Silisili、AGE、GiriGiri、AnimeX 和青空次元（Sorani）的收藏、集数和观看进度。取消收藏、删除历史也会同步。")
                 if (enabled) {
                     TextButton(onClick = { sync.disconnect() }, enabled = !busy) { Text("断开同步，保留本地记录") }
                 } else {

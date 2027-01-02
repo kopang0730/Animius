@@ -19,6 +19,23 @@ class SyncProtocolTest {
         assertEquals("02:08", playTime(128450))
     }
 
+    @Test fun extendedSitesRemainSeparateAndScoped() {
+        val sites = mapOf("/GV12/" to "/playGV12-2-3/", "/anime/12" to "/watch/a_3",
+            "/anime/mal/12" to "/anime/mal/12/episode/03")
+        val extra = SyncState(items = sites.mapValues { (path, episode) ->
+            val mode = requireNotNull(sourceFor(path))
+            assertEquals(path, canonical(path, mode))
+            assertEquals(episode, canonical(episode, mode, true))
+            SyncShow("番剧", star = 10, episodes = mapOf(episode to SyncPosition("03", 22, 60000, 0)))
+        }).checked()
+        assertEquals(state, state.merge(extra).partition(false))
+        assertEquals(extra, account.open(account.seal(state.merge(extra).partition(true))))
+        assertFalse(belongs("/GV12/", "/playGV123-2-3/"))
+        assertFalse(belongs("/anime/12", "/watch/../login"))
+        assertFalse(belongs("/anime/mal/12", "/anime/mal/13/episode/03"))
+        assertFalse(belongs("/anime/mal/12", "/anime/mal/12/episode/.."))
+    }
+
     @Test fun newerRewindAndDeleteWin() {
         val rewind = SyncState(items = mapOf(key to SyncShow("测试", unstar = 11,
             episodes = mapOf(ep to SyncPosition("第05集", 21, 61234, 0)))))

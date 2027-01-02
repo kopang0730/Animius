@@ -1,6 +1,10 @@
 package com.lanlinju.animius.data.remote.parse
 
 import android.net.Uri
+import com.lanlinju.animius.sync.belongs
+import com.lanlinju.animius.sync.canonical
+import java.net.URI
+import org.json.JSONObject
 import com.lanlinju.animius.data.remote.dto.AnimeBean
 import com.lanlinju.animius.data.remote.dto.AnimeDetailBean
 import com.lanlinju.animius.data.remote.dto.EpisodeBean
@@ -20,7 +24,7 @@ object GirigiriSource : AnimeSource {
 
     private const val LOG_TAG = "GirigiriSource"
 
-    override val DEFAULT_DOMAIN: String = "https://ani.girigirilove.com"
+    override val DEFAULT_DOMAIN: String = "https://bg.girigirilove.com"
     override var baseUrl: String = getDefaultDomain()
     private val webViewUtil: WebViewUtil by lazy { WebViewUtil() }
 
@@ -56,7 +60,7 @@ object GirigiriSource : AnimeSource {
         val animeList = mutableListOf<AnimeBean>()
         document.select("div.search-list").forEach { el ->
             val title = el.select("h3").text()
-            val url = el.select("a").first()?.attr("href") ?: ""
+            val url = canonical(el.select("a").attr("href"), "Girigiri") ?: return@forEach
             val imgUrl = el.select("img").attr("data-src").padDomain()
             animeList.add(AnimeBean(title = title, img = imgUrl, url = url))
         }
@@ -66,7 +70,7 @@ object GirigiriSource : AnimeSource {
     override suspend fun getWeekData(): MutableMap<Int, List<AnimeBean>> {
         val source = DownloadManager.getHtml(baseUrl)
         val document = Jsoup.parse(source)
-        val elements = document.select("div.wow")[0].select("div#week-module-box")
+        val elements = document.select("div#week-module-box")
         val weekMap = mutableMapOf<Int, List<AnimeBean>>()
         elements.select("div.public-r").forEachIndexed { index, element ->
             val dayList = getAnimeList(element.select("div.public-list-box"))
@@ -78,7 +82,7 @@ object GirigiriSource : AnimeSource {
     override suspend fun getHomeData(): List<HomeBean> {
         val source = DownloadManager.getHtml(baseUrl)
         val document = Jsoup.parse(source)
-        val elements = document.select("div.wow").apply { removeAt(0) }
+        val elements = document.select("div.wow").drop(1)
         val homeBeanList = mutableListOf<HomeBean>()
         for ((i, el) in elements.withIndex()) {
             if (i == 1 || i == elements.lastIndex) continue
@@ -92,16 +96,15 @@ object GirigiriSource : AnimeSource {
     }
 
     override suspend fun getAnimeDetail(detailUrl: String): AnimeDetailBean {
-        val source = DownloadManager.getHtml("${baseUrl}/$detailUrl")
+        val path = requireNotNull(canonical(detailUrl, "Girigiri"))
+        val source = DownloadManager.getHtml(baseUrl.trimEnd('/') + path)
         val document = Jsoup.parse(source)
         val main = document.select("div.vod-detail")
         val title = main.select("h3").text()
         val desc = main.select("div#height_limit").text()
         val imgUrl = main.select("img").attr("data-src").padDomain()
-        val tags =
-            main.select("div.slide-info").last()?.select("a")?.map { it.text() }?.toMutableList()
-                ?.also { it.removeAt(it.lastIndex) } ?: emptyList()
-        val channels = getAnimeEpisodes(document.select("div.anthology-list").select("ul"))
+        val tags = main.select(".slide-info a[href^=/show/]").map { it.text() }
+        val channels = getAnimeEpisodes(path, document.select("div.anthology-list").select("ul"))
         val relatedAnimes =
             getAnimeList(document.select("div.public-pic-b"))
         return AnimeDetailBean(title, imgUrl, desc, tags, relatedAnimes, channels = channels)
@@ -112,7 +115,7 @@ object GirigiriSource : AnimeSource {
         elements.forEach { el ->
             el.select("div.public-list-div > a").apply {
                 val title = attr("title")
-                val url = attr("href")
+                val url = canonical(attr("href"), "Girigiri") ?: return@forEach
                 val imgUrl = select("img").attr("data-src").padDomain()
                 val episodeName = select("span.public-list-prb").text()
                 animeList.add(
@@ -129,41 +132,52 @@ object GirigiriSource : AnimeSource {
     }
 
     override suspend fun getVideoData(episodeUrl: String): VideoBean {
-        val url = "${baseUrl}/$episodeUrl"
+        val path = requireNotNull(canonical(episodeUrl, "Girigiri", true))
+        val url = baseUrl.trimEnd('/') + path
         val source = DownloadManager.getHtml(url)
         val document = Jsoup.parse(source)
-        val videoUrl = getVideoUrl(document)
+        val videoUrl = getVideoUrl(document, path)
         return VideoBean(videoUrl)
     }
 
     @OptIn(ExperimentalEncodingApi::class)
-    private suspend fun getVideoUrl(document: Document): String {
-        val videoUrlTarget = document.select("div.player-box > div.player-left > script")[0].data()
-        val videoUrlRegex = """"url":"(.*?)","url_next"""".toRegex()
-        val rawVideoUrl = videoUrlRegex.find(videoUrlTarget)?.groupValues?.get(1)
-            ?: throw IllegalStateException("video url is empty")
-
-        val encodedVideoUrl = String(Base64.decode(rawVideoUrl), Charsets.UTF_8)
-        return Uri.decode(encodedVideoUrl)
+    private fun getVideoUrl(document: Document, path: String): String {
+        for (script in document.select(".player-box .player-left script:not([src])")) {
+            val text = script.data().trim()
+            if (!text.startsWith("var player_")) continue
+            val item = runCatching { JSONObject(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1)) }
+                .getOrNull() ?: continue
+            if (item.optString("flag") != "play" || item.optInt("points", -1) != 0 ||
+                item.optInt("trysee", -1) != 0 || path != "/playGV${item.optString("id")}-${item.optInt("sid")}-${item.optInt("nid")}/") continue
+            val raw = item.optString("url")
+            if (raw.length >= 16384) continue
+            val uri = runCatching { URI(Uri.decode(String(Base64.decode(raw), Charsets.UTF_8))) }.getOrNull() ?: continue
+            if (uri.isOpaque || uri.scheme != "https" || uri.query != null || uri.fragment != null || ".." in uri.path.split('/')) continue
+            if (uri.rawAuthority == "akua.girigirilove.com" && uri.path.endsWith(".m3u8") ||
+                uri.rawAuthority in listOf("ana.girigirilove.com", "asuna.girigirilove.com") && uri.path.endsWith(".mp4")) {
+                return uri.toString()
+            }
+        }
+        error("当前线路没有可播放的公开视频")
     }
 
-    private fun getAnimeEpisodes(elements: Elements): Map<Int, List<EpisodeBean>> {
+    private fun getAnimeEpisodes(path: String, elements: Elements): Map<Int, List<EpisodeBean>> {
         val channels = mutableMapOf<Int, List<EpisodeBean>>()
-        elements.forEachIndexed { i, e ->
+        elements.forEach { e ->
             val dramaElements = e.select("li").select("a")
             val episodes = mutableListOf<EpisodeBean>()
             dramaElements.forEach { el ->
                 val name = el.text()
                 val url = el.attr("href")
-                episodes.add(EpisodeBean(name, url))
+                if (belongs(path, url)) episodes.add(EpisodeBean(name, url))
             }
-            channels[i] = episodes
+            if (episodes.isNotEmpty()) channels[channels.size] = episodes
         }
 
         return channels
     }
 
     private fun String.padDomain(): String {
-        return "$baseUrl$this"
+        return runCatching { URI(baseUrl).resolve(this).takeIf { it.scheme == "https" }?.toString() }.getOrNull().orEmpty()
     }
 }

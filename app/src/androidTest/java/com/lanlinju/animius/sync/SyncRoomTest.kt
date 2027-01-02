@@ -47,6 +47,21 @@ class SyncRoomTest {
             pull()
             assertTrue(repo.getHistories().first().isEmpty())
             assertEquals("AGE", repo.getFavourites().first().single().title)
+            val extra = mapOf("/GV12/" to "/playGV12-2-7/", "/anime/12" to "/watch/Ab_7",
+                "/anime/mal/12" to "/anime/mal/12/episode/07")
+            val added = SyncState(items = extra.mapValues { (path, id) ->
+                SyncShow(sourceFor(path)!!, star = 200, episodes = mapOf(id to SyncPosition("07", 220, 93500, 0)))
+            })
+            db.withTransaction { sync.apply(sync.snapshot(), sync.snapshot().merge(added)) }
+            assertEquals(added, sync.snapshot().partition(true))
+            for ((path, id) in extra) {
+                assertEquals(93500L, repo.getEpisode(id).first()!!.lastPlayPosition)
+                repo.removeFavourite(path)
+                repo.deleteHistory(path)
+            }
+            val deleted = sync.snapshot().merge(added).partition(true)
+            assertEquals(3, deleted.items.size)
+            assertTrue(deleted.items.values.all { it.star == 0L && it.episodes.isEmpty() && it.cleared > 0 })
         } finally {
             db.close()
             dir.deleteRecursively()

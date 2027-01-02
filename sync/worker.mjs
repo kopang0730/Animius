@@ -25,14 +25,17 @@ async function boundedBody(request) {
 export default {
   async fetch(request, { DB }) {
     const url = new URL(request.url)
-    if (url.protocol !== "https:" || url.pathname !== "/v1/library" || url.search) return reply(404)
+    const extended = url.pathname === "/v1/extended"
+    if (url.protocol !== "https:" || (!extended && url.pathname !== "/v1/library") || url.search) return reply(404)
     const token = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get("Authorization") ?? "")?.[1]
     if (!token) return reply(401)
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))
     const account = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("")
     try {
       if (request.method === "GET") {
-        const row = await DB.prepare("SELECT revision, ciphertext FROM libraries WHERE account=?")
+        const row = await DB.prepare(extended
+          ? "SELECT COALESCE(e.revision, 0) AS revision, e.ciphertext FROM libraries l LEFT JOIN library_extensions e ON l.account=e.account WHERE l.account=?"
+          : "SELECT revision, ciphertext FROM libraries WHERE account=?")
           .bind(account).first()
         if (!row) return reply(401)
         if (request.headers.get("If-None-Match") === '"' + row.revision + '"') return reply(304, null, row.revision)
@@ -44,9 +47,14 @@ export default {
       if (Number(request.headers.get("Content-Length")) > limit) return reply(413)
       const data = await boundedBody(request)
       if (!data) return reply(413)
-      const result = await DB.prepare(
-        "UPDATE libraries SET revision=revision+1, ciphertext=? WHERE account=? AND revision=?"
-      ).bind(data, account, Number(revision)).run()
+      // The first insert and subsequent updates both compare revisions atomically.
+      const result = extended && Number(revision) === 0
+        ? await DB.prepare("INSERT OR IGNORE INTO library_extensions(account, revision, ciphertext) SELECT account, 1, ? FROM libraries WHERE account=?")
+          .bind(data, account).run()
+        : await DB.prepare(extended
+          ? "UPDATE library_extensions SET revision=revision+1, ciphertext=? WHERE account=? AND revision=?"
+          : "UPDATE libraries SET revision=revision+1, ciphertext=? WHERE account=? AND revision=?")
+          .bind(data, account, Number(revision)).run()
       if (result.meta.changes !== 1) return reply(412)
       return reply(204, null, Number(revision) + 1)
     } catch {

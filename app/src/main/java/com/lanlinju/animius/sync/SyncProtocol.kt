@@ -50,20 +50,45 @@ private val ageDetail = Regex("/detail/[0-9]+")
 private val siliPlay = Regex("/vodplay/[a-zA-Z0-9_-]+/[0-9]+/[0-9]+/")
 private val agePlay = Regex("/play/[0-9]+/[0-9]+/[0-9]+")
 
+private val giriDetail = Regex("/GV[0-9]+/")
+private val giriPlay = Regex("/playGV[0-9]+-[0-9]+-[0-9]+/")
+private val animeXDetail = Regex("/anime/[0-9]+")
+private val animeXPlay = Regex("/watch/[a-zA-Z0-9_-]+")
+private val soraniDetail = Regex("/anime/mal/[0-9]+")
+private val soraniPlay = Regex("/anime/mal/[0-9]+/episode/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*")
+
+fun sourceFor(path: String): String? = when {
+    siliDetail.matches(path) -> "Silisili"
+    ageDetail.matches(path) -> "Agedm"
+    giriDetail.matches(path) -> "Girigiri"
+    animeXDetail.matches(path) -> "AnimeX"
+    soraniDetail.matches(path) -> "Sorani"
+    else -> null
+}
+
 // Android AGE detail links may be absolute. The portable ID only contains a validated source path.
 fun canonical(raw: String, source: String, episode: Boolean = false): String? {
     val path = runCatching { URI(raw).path }.getOrNull()?.let { "/" + it.trim('/') } ?: return null
     return when (source) {
         "Silisili" -> "$path/".takeIf { (if (episode) siliPlay else siliDetail).matches(it) }
         "Agedm" -> path.takeIf { (if (episode) agePlay else ageDetail).matches(it) }
+        "Girigiri" -> "$path/".takeIf { (if (episode) giriPlay else giriDetail).matches(it) }
+        "AnimeX" -> path.takeIf { (if (episode) animeXPlay else animeXDetail).matches(it) }
+        "Sorani" -> path.takeIf { (if (episode) soraniPlay else soraniDetail).matches(it) }
         else -> null
     }
 }
 
 fun belongs(show: String, episode: String): Boolean {
-    val id = show.split('/')[2]
-    return if (show.startsWith("/detail/")) episode.startsWith("/play/$id/") && agePlay.matches(episode)
-    else episode.startsWith("/vodplay/$id/") && siliPlay.matches(episode)
+    val id = show.trimEnd('/').substringAfterLast('/')
+    return when (sourceFor(show)) {
+        "Agedm" -> episode.startsWith("/play/$id/") && agePlay.matches(episode)
+        "Silisili" -> episode.startsWith("/vodplay/$id/") && siliPlay.matches(episode)
+        "Girigiri" -> episode.startsWith("/play$id-") && giriPlay.matches(episode)
+        "AnimeX" -> animeXPlay.matches(episode)
+        "Sorani" -> episode.startsWith("$show/episode/") && soraniPlay.matches(episode)
+        else -> false
+    }
 }
 
 @Serializable
@@ -73,10 +98,14 @@ data class SyncState(val version: Int = 1, val items: Map<String, SyncShow> = em
         other.items.forEach { (key, value) -> merged[key] = merged[key]?.merge(value) ?: value }
         return SyncState(items = merged)
     }
+    fun partition(extended: Boolean) = copy(items = items.filterKeys {
+        extended != (siliDetail.matches(it) || ageDetail.matches(it))
+    })
+
     fun checked(): SyncState {
         require(version == 1)
         for ((path, item) in items) {
-            require(path.length < 200 && (siliDetail.matches(path) || ageDetail.matches(path)))
+            require(path.length < 200 && sourceFor(path) != null)
             require(item.title.length <= 1000 && item.poster.length <= 4096)
             require(minOf(item.star, item.unstar, item.cleared) >= 0)
             item.episodes.forEach { (key, ep) ->
@@ -122,8 +151,8 @@ class SyncAccount(code: String) {
         return wire.decodeFromString<SyncState>(String(cipher.doFinal(data, 12, data.size - 12), Charsets.UTF_8)).checked()
     }
 
-    private fun connection(): HttpsURLConnection =
-        (URL("https://$host/v1/library").openConnection() as HttpsURLConnection).apply {
+    private fun connection(extended: Boolean): HttpsURLConnection =
+        (URL("https://$host/v1/${if (extended) "extended" else "library"}").openConnection() as HttpsURLConnection).apply {
             connectTimeout = 12000
             readTimeout = 15000
             useCaches = false
@@ -131,10 +160,11 @@ class SyncAccount(code: String) {
             setRequestProperty("Authorization", "Bearer $token")
         }
 
-    fun exchange(local: SyncState, active: () -> Boolean = { true }): SyncState {
+    fun exchange(state: SyncState, extended: Boolean, active: () -> Boolean = { true }): SyncState {
+        val local = state.checked().partition(extended)
         repeat(3) {
             check(active())
-            val get = connection()
+            val get = connection(extended)
             val revision: String
             val remote: SyncState
             try {
@@ -156,11 +186,12 @@ class SyncAccount(code: String) {
                 remote = if (revision == "\"0\"" && bytes.isEmpty()) SyncState() else open(bytes)
             } finally { get.disconnect() }
 
+            require(remote == remote.partition(extended))
             val next = local.merge(remote)
             if (next == remote) return next
             val body = seal(next)
             check(active())
-            val put = connection()
+            val put = connection(extended)
             try {
                 put.requestMethod = "PUT"
                 put.setRequestProperty("If-Match", revision)
