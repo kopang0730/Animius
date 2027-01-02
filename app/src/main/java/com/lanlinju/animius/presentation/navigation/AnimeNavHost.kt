@@ -40,6 +40,7 @@ fun AnimeNavHost(
     ) {
         composable<Screen.Main> {
             MainScreen(
+                onNavigateToVideoPlay = onNavigateToVideoPlay,
                 onNavigateToAnimeDetail = onNavigateToAnimeDetail,
                 onNavigateToSearch = onNavigateToSearch,
                 onNavigateToHistory = onNavigateToHistory,
@@ -48,7 +49,10 @@ fun AnimeNavHost(
                 onNavigateToDanmakuSettings = onNavigateToDanmakuSettings,
             )
         }
-        composable<Screen.AnimeDetail> {
+        composable<Screen.AnimeDetail>(
+            enterTransition = { fadeIn(tween(210)) + androidx.compose.animation.scaleIn(tween(270), initialScale = .94f) },
+            popExitTransition = { fadeOut(tween(150)) + androidx.compose.animation.scaleOut(tween(180), targetScale = .96f) }
+        ) {
             AnimeDetailScreen(
                 onRelatedAnimeClick = onNavigateToAnimeDetail,
                 onNavigateToVideoPlay = onNavigateToVideoPlay,

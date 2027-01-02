@@ -2,6 +2,8 @@ package com.lanlinju.animius.presentation.screen.history
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material3.*
@@ -15,7 +17,12 @@ import com.lanlinju.animius.sync.LibrarySync
 import com.lanlinju.animius.sync.SyncAccount
 
 @Composable
-fun SyncButton(sync: LibrarySync) {
+fun SyncButton(
+    sync: LibrarySync,
+    trigger: @Composable (() -> Unit) -> Unit = { open ->
+        IconButton(onClick = open) { Icon(Icons.Outlined.CloudSync, contentDescription = "跨端同步") }
+    }
+) {
     var visible by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     val status by sync.status.collectAsState()
@@ -24,7 +31,7 @@ fun SyncButton(sync: LibrarySync) {
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { code = it.take(400); visible = true }
     }
-    IconButton(onClick = { visible = true }) { Icon(Icons.Outlined.CloudSync, contentDescription = "跨端同步") }
+    trigger { visible = true }
     if (!visible) return
     val host = remember(code) { runCatching { SyncAccount(code).host }.getOrNull() }
     val dismiss = { visible = false; code = "" }
@@ -33,7 +40,7 @@ fun SyncButton(sync: LibrarySync) {
         onDismissRequest = dismiss,
         title = { Text("跨端同步") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(status, color = MaterialTheme.colorScheme.primary)
                 Text("在 Mac、Windows 和 Android 间同步 Silisili、AGE、GiriGiri、AnimeX 和青空次元（Sorani）的收藏、集数和观看进度。取消收藏、删除历史也会同步。")
                 if (enabled) {

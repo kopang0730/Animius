@@ -12,11 +12,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +22,7 @@ import com.lanlinju.animius.presentation.component.AdaptiveNavigationBar
 import com.lanlinju.animius.presentation.component.NavigationBarPath
 import com.lanlinju.animius.presentation.screen.favourite.FavouriteScreen
 import com.lanlinju.animius.presentation.screen.home.HomeScreen
+import com.lanlinju.animius.presentation.screen.home.HomeViewModel
 import com.lanlinju.animius.presentation.screen.week.VersionUpdateDialog
 import com.lanlinju.animius.presentation.screen.week.WeekScreen
 import com.lanlinju.animius.util.SourceMode
@@ -35,6 +33,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MainScreen(
     onNavigateToAnimeDetail: (detailUrl: String, mode: SourceMode) -> Unit,
+    onNavigateToVideoPlay: (String) -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToDownload: () -> Unit,
     onNavigateToSearch: () -> Unit,
@@ -43,8 +42,8 @@ fun MainScreen(
 ) {
     val viewModel = hiltViewModel<MainViewModel>()
     val showVersionUpdateDialog by viewModel.showVersionUpdateDialog.collectAsState()
-    var currentDestination by rememberSaveable { mutableStateOf(NavigationBarPath.Home.route) }
-    val pagerState = rememberPagerState(initialPage = 1) { NavigationBarPath.entries.size }
+    val home = hiltViewModel<HomeViewModel>()
+    val pagerState = rememberPagerState() { NavigationBarPath.entries.size }
     val scope = rememberCoroutineScope()
 
     val configuration = LocalConfiguration.current // 屏幕方向改变会触发 recompose
@@ -55,12 +54,8 @@ fun MainScreen(
 
     val navigationBar: @Composable () -> Unit = {
         AdaptiveNavigationBar(
-            destinations = NavigationBarPath.entries,
-            currentDestination = currentDestination,
-            onNavigateToDestination = {
-                currentDestination = NavigationBarPath.entries[it].route
-                scope.launch { pagerState.scrollToPage(it) }
-            },
+            current = pagerState.targetPage,
+            onSelect = { index -> scope.launch { pagerState.scrollToPage(index) } },
             isWideScreen = isWideScreen,
         )
     }
@@ -71,8 +66,10 @@ fun MainScreen(
             userScrollEnabled = false,
             modifier = modifier
         ) { page ->
-            when (page) {
-                0 -> WeekScreen(
+            when (NavigationBarPath.entries[page]) {
+                NavigationBarPath.Home -> HomeScreen(home, onNavigateToAnimeDetail, onNavigateToVideoPlay,
+                    onNavigateToSearch, onNavigateToHistory)
+                NavigationBarPath.Week -> WeekScreen(
                     onNavigateToAnimeDetail = onNavigateToAnimeDetail,
                     onNavigateToSearch = onNavigateToSearch,
                     onNavigateToHistory = onNavigateToHistory,
@@ -81,8 +78,9 @@ fun MainScreen(
                     onNavigateToDanmakuSettings = onNavigateToDanmakuSettings
                 )
 
-                1 -> HomeScreen(onNavigateToAnimeDetail)
-                2 -> FavouriteScreen(onNavigateToAnimeDetail)
+                NavigationBarPath.Favourite -> FavouriteScreen(onNavigateToAnimeDetail)
+                NavigationBarPath.Profile -> ProfileScreen(home.sync, onNavigateToHistory, onNavigateToDownload,
+                    onNavigateToAppearance, onNavigateToDanmakuSettings)
             }
         }
     }

@@ -25,6 +25,8 @@ jobs:
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: 'platforms;android-36 build-tools;35.0.0'
+      - name: Test catalog, updates and synchronization
+        run: bash gradlew -PcompanionVersion=2.0.0 :app:testDebugUnitTest --tests 'com.lanlinju.animius.sync.*' --tests 'com.lanlinju.animius.release.*'
       - name: Enable KVM for the ephemeral runner
         run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
@@ -32,7 +34,7 @@ jobs:
           api-level: 33
           arch: x86_64
           disable-animations: true
-          script: bash gradlew :app:connectedDebugAndroidTest -PcompanionVersion=1.3.0 -Pandroid.testInstrumentationRunnerArguments.class=com.lanlinju.animius.sync.SyncRoomTest
+          script: bash gradlew :app:connectedDebugAndroidTest -PcompanionVersion=2.0.0 -Pandroid.testInstrumentationRunnerArguments.class=com.lanlinju.animius.sync.SyncRoomTest
 
   signed:
     if: inputs.release_run != ''

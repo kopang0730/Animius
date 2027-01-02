@@ -113,6 +113,7 @@ fun WeekScreen(
     onNavigateToDanmakuSettings: () -> Unit,
 ) {
     val viewModel = hiltViewModel<WeekViewModel>()
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.loadIfNeeded() }
     val weekDataState by viewModel.weekDataMap.collectAsState()
     val isUpdateAvailable by viewModel.isUpdateAvailable.collectAsState()
     val isUpdateCheckInProgress by viewModel.isUpdateCheckInProgress.collectAsState()
@@ -583,7 +584,7 @@ private fun LoadingIndicationDialog(
 }
 
 @Composable
-private fun SourceSwitchDialog(
+internal fun SourceSwitchDialog(
     onDismissRequest: () -> Unit,
     onRefresh: () -> Unit
 ) {

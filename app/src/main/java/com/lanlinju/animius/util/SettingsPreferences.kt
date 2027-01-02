@@ -14,7 +14,7 @@ object SettingsPreferences {
 
     private val preferences = AnimeApplication.getInstance().preferences
 
-    private val _themeMode = MutableStateFlow(preferences.getEnum(KEY_THEME_MODE, ThemeMode.SYSTEM))
+    private val _themeMode = MutableStateFlow(preferences.getEnum(KEY_THEME_MODE, ThemeMode.LIGHT))
     val themeMode = _themeMode.asStateFlow()
 
     private val _customColor =

@@ -16,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -30,19 +31,18 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    primary = Color(0xFF206952), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD3F2E4), onPrimaryContainer = Color(0xFF0D4B39),
+    secondary = Color(0xFF50655B), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDBEFE5), onSecondaryContainer = Color(0xFF194E3C),
+    tertiary = Color(0xFFA45136), tertiaryContainer = Color(0xFFFFDFD0),
+    background = Color(0xFFF9FAF6), onBackground = Color(0xFF192420),
+    surface = Color(0xFFF9FAF6), onSurface = Color(0xFF192420),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F5F0),
+    surfaceContainer = Color(0xFFEDF1EC), surfaceContainerHigh = Color(0xFFE7ECE7),
+    surfaceContainerHighest = Color(0xFFE1E7E2), surfaceVariant = Color(0xFFE5ECE5),
+    onSurfaceVariant = Color(0xFF53635B), outlineVariant = Color(0xFFD4DED7),
+    surfaceTint = Color(0xFF206952), inversePrimary = Color(0xFF98D8BD)
 )
 
 const val DISABLED_ALPHA = .38f
@@ -118,7 +118,8 @@ fun AnimeTheme(content: @Composable () -> Unit) {
 
     AnimeTheme(
         darkTheme = darkTheme,
-        customColorScheme = getSchemeFromSeed(customColor, darkTheme),
+        customColorScheme = if (!darkTheme && customColor == 0xFF27705E.toInt()) LightColorScheme
+            else getSchemeFromSeed(customColor, darkTheme),
         dynamicColor = dynamicColor,
         content = content
     )

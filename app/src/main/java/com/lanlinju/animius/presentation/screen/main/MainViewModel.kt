@@ -4,10 +4,9 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.lanlinju.animius.BuildConfig
 import com.lanlinju.animius.R
 import com.lanlinju.animius.application.AnimeApplication
-import com.lanlinju.animius.util.CHECK_UPDATE_ADDRESS
+import com.lanlinju.animius.util.AndroidReleases
 import com.lanlinju.animius.util.KEY_IS_AUTO_CHECK_UPDATE
 import com.lanlinju.animius.util.KEY_LAST_CHECK_UPDATE_TIME
 import com.lanlinju.animius.util.installApk
@@ -18,7 +17,6 @@ import com.lanlinju.animius.util.preferences
 import com.lanlinju.animius.util.toast
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.plugins.onDownload
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsBytes
@@ -26,8 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import java.io.File
 import java.lang.System.currentTimeMillis
 import java.util.concurrent.TimeUnit
@@ -50,7 +46,6 @@ class MainViewModel @Inject constructor(
     lateinit var updateDownloadUrl: String
     lateinit var updateDescription: String
     lateinit var updateVersionName: String
-    lateinit var gitHubRelease: GitHubRelease
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -83,23 +78,11 @@ class MainViewModel @Inject constructor(
      */
     private suspend fun checkForUpdates() {
         try {
-            // 从 GitHub 获取更新信息
-            gitHubRelease = httpClient.get(CHECK_UPDATE_ADDRESS).body<GitHubRelease>()
-
-            // 保存更新信息
-            this.updateDownloadUrl = com.lanlinju.animius.util.androidUpdate(
-                gitHubRelease.tagName, gitHubRelease.assets.map { it.browserDownloadUrl }
-            ) ?: return
-            this.updateDescription = gitHubRelease.body
-            this.updateVersionName = gitHubRelease.tagName
-
-            // 获取当前应用版本号
-            val curVersionName = "v${BuildConfig.VERSION_NAME}"
-            // 判断是否为新版本
-            val isUpdateVersion = updateVersionName != curVersionName
-
-            // 更新对话框状态
-            _showVersionUpdateDialog.value = isUpdateVersion
+            val update = AndroidReleases.check() ?: return
+            updateDownloadUrl = update.url
+            updateDescription = update.description
+            updateVersionName = update.version
+            _showVersionUpdateDialog.value = true
         } catch (e: Exception) {
             e.log()
         }
@@ -154,19 +137,4 @@ class MainViewModel @Inject constructor(
         _showVersionUpdateDialog.value = false
     }
 
-    /**
-     * GitHub Release 数据模型
-     */
-    @Serializable
-    data class GitHubRelease(
-        @SerialName("tag_name") val tagName: String,    // 版本号，例如 "v1.1.0"
-        val name: String,                               // Release 名称
-        val body: String,                               // 更新日志
-        val assets: List<Asset>                         // 附件列表
-    )
-
-    @Serializable
-    data class Asset(
-        @SerialName("browser_download_url") val browserDownloadUrl: String  // 下载链接
-    )
 }

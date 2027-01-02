@@ -10,12 +10,10 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.lanlinju.animius.BuildConfig
 import com.lanlinju.animius.R
 import com.lanlinju.animius.domain.model.Anime
 import com.lanlinju.animius.domain.repository.AnimeRepository
-import com.lanlinju.animius.util.CHECK_UPDATE_ADDRESS
-import com.lanlinju.animius.util.DownloadManager
+import com.lanlinju.animius.util.AndroidReleases
 import com.lanlinju.animius.util.KEY_DOWNLOAD_UPDATE_URL
 import com.lanlinju.animius.util.Resource
 import com.lanlinju.animius.util.toast
@@ -24,7 +22,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import javax.inject.Inject
 
 @HiltViewModel
@@ -46,13 +43,17 @@ class WeekViewModel @Inject constructor(
     lateinit var updateDescription: String
     lateinit var updateVersionName: String
 
-    init {
-        getWeekData()
+    private var request: kotlinx.coroutines.Job? = null
+
+    fun loadIfNeeded() {
+        if (request == null) getWeekData()
     }
 
     private fun getWeekData() {
-        viewModelScope.launch {
-            _weekDataMap.value = repository.getWeekData()
+        request?.cancel()
+        request = viewModelScope.launch {
+            val data = repository.getWeekData()
+            if (coroutineContext[kotlinx.coroutines.Job]?.isActive == true) _weekDataMap.value = data
         }
     }
 
@@ -67,30 +68,17 @@ class WeekViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                val json = DownloadManager.getHtml(CHECK_UPDATE_ADDRESS)
-                val obj = JSONObject(json)
-                val assets = obj.getJSONArray("assets")
-                val downloadUpdateUrl = com.lanlinju.animius.util.androidUpdate(obj.getString("tag_name"),
-                    (0 until assets.length()).map { assets.getJSONObject(it).getString("browser_download_url") })
-                if (downloadUpdateUrl == null) {
-                    _isUpdateCheckInProgress.value = false
+                val update = AndroidReleases.check()
+                _isUpdateCheckInProgress.value = false
+                if (update == null) {
                     _isUpdateAvailable.value = false
                     context.toast(R.string.no_new_version)
                     return@launch
                 }
-
-                this@WeekViewModel.updateDownloadUrl = downloadUpdateUrl
-                this@WeekViewModel.updateDescription = obj.getString("body")
-                this@WeekViewModel.updateVersionName = obj.getString("tag_name")
-
-                val curVersionName = "v${BuildConfig.VERSION_NAME}"
-                val isUpdateVersion = updateVersionName != curVersionName
-
-                _isUpdateCheckInProgress.value = false
-                _isUpdateAvailable.value = isUpdateVersion
-                if (!isUpdateVersion) {
-                    context.toast(R.string.no_new_version)
-                }
+                updateDownloadUrl = update.url
+                updateDescription = update.description
+                updateVersionName = update.version
+                _isUpdateAvailable.value = true
             } catch (_: Exception) {
                 _isUpdateCheckInProgress.value = false
                 context.toast(R.string.check_updates_failed)
