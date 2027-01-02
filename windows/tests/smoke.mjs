@@ -1,4 +1,4 @@
-// Exercise the compiled web UI with a deterministic bridge. The installed WebView uses installed.mjs.
+// Exercise the compiled web UI with a deterministic bridge. Installed packages are tested by install.ps1.
 import { preview } from 'vite'
 import { chromium } from 'playwright'
 import { mkdirSync, readFileSync } from 'node:fs'

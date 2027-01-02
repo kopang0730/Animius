@@ -67,9 +67,23 @@ jobs:
           npm test
       - name: Build Windows x64 and NSIS installer
         run: |
+          if ($env:CHECK_LIVE -eq 'true') {
+            if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or $env:GITHUB_REF_TYPE -ne 'branch') { throw 'Test only' }
+            Add-Content -Path src/main.tsx -Value "import '../tests/live-update.mjs'"
+          }
           $bundle = 'src-tauri/target/release/bundle'
           if (Test-Path $bundle) { Remove-Item -Recurse -Force $bundle }
           npm run tauri build -- --bundles nsis --config version.json
+      - name: Check search, playback controls, pairing and confirmation in the built UI
+        if: env.CHECK_LIVE != 'true'
+        run: |
+          $env:CHROME = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          if (!(Test-Path $env:CHROME)) {
+            Remove-Item Env:CHROME
+            npx playwright install chromium --only-shell
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          npm run smoke
       - name: Test library, credentials, signature handling and mpv playback
         run: |
           Set-Location src-tauri
